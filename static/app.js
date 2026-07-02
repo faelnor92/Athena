@@ -3488,6 +3488,8 @@ const BEHAVIOR_SCHEMA = [
         { key: "GRAPH_FACT_TTL_DAYS", label: "Durée de vie d'un fait (jours)", help: "Un fait jamais re-confirmé pendant N jours s'estompe (archivé, plus resurfacé). Les faits ré-évoqués restent vivants.", type: "number", def: "180" },
         { key: "GRAPH_CONSOLIDATE_HOURS", label: "Nettoyage de la mémoire (heures)", help: "Fréquence de la consolidation (fusion des doublons, faits périmés). 0 = désactivé.", type: "number", def: "24", restart: true },
         { key: "GRAPH_MEMORY_MAX", label: "Nombre max de faits", help: "Taille maximale de la mémoire-graphe par utilisateur.", type: "number", def: "5000" },
+        { key: "RAG_WATCH_DIR", label: "Dossier de connaissances surveillé", help: "Tout fichier texte (txt, md, csv…) posé dans ce dossier est appris automatiquement (modifié = ré-appris, supprimé = oublié). Ex. workspace/connaissances. Vide = désactivé.", type: "text", def: "" },
+        { key: "RAG_WATCH_INTERVAL_MIN", label: "Fréquence de scan du dossier (min)", help: "Période de vérification du dossier surveillé.", type: "number", def: "10" },
         { key: "EMBEDDING_PROVIDER", label: "Moteur de recherche mémoire", help: "« Local » marche partout sans config. « Endpoint » = meilleure recherche (ex. bge-m3) si tu as un serveur.", type: "select", def: "local",
           options: [["local", "Local intégré (défaut)"], ["http", "Endpoint (meilleur, ex. bge-m3)"]] },
         { key: "EMBEDDING_MODEL", label: "Modèle d'embedding (si endpoint)", help: "Ex. bge-m3 ou qwen3-embedding. Utilisé seulement avec le moteur « Endpoint ».", type: "text", def: "bge-m3" },

@@ -288,6 +288,14 @@ try:
 except Exception as e:
     logger.warning("Consolidation mémoire-graphe non démarrée : %s", e, exc_info=True)
 
+# Dossier de connaissances surveillé (RAG_WATCH_DIR) : tout fichier texte posé dedans
+# est ingéré automatiquement dans la mémoire sémantique. No-op tant que non configuré.
+try:
+    from core import rag_watch
+    rag_watch.start()
+except Exception as e:
+    logger.warning("Surveillance du dossier de connaissances non démarrée : %s", e, exc_info=True)
+
 # Bus d'événements (core.event_bus) : réacteurs DÉCOUPLÉS. On branche ici des réactions aux
 # événements de cycle de vie sans toucher aux producteurs. NB : HITL→Telegram et Vigie→Telegram
 # sont DÉJÀ câblés en direct (engine._push_approval_notice, _run_vigie) → on ne les redouble pas.

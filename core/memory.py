@@ -316,6 +316,19 @@ class SemanticMemory:
         except Exception:
             return 0
 
+    def delete_by_source_prefix(self, prefix: str) -> int:
+        """Supprime tous les chunks dont la source COMMENCE par `prefix` (ex. les
+        « fichier.txt (Partie i/N) » d'un fichier ré-ingéré ou supprimé)."""
+        if not prefix:
+            return 0
+        try:
+            res = self._coll().get(include=["metadatas"])
+        except Exception:
+            return 0
+        ids = [i for i, m in zip(res.get("ids", []) or [], res.get("metadatas", []) or [])
+               if str((m or {}).get("source", "")).startswith(prefix)]
+        return self.delete_ids(ids)
+
     def list_documents(self, limit: int = 200) -> list:
         """Liste les documents indexés : [{id, source, preview}]."""
         try:

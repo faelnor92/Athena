@@ -1542,9 +1542,13 @@ class Swarm(_CompletionMixin, _LearningMixin, _AgentsMixin, _ContextMixin):
                     rag_results = tools.memory_tools.semantic_mem.search(last_user_msg, limit=_rag_k)
                     if rag_results:
                         rag_context = "\n=== CONNAISSANCES PERTINENTES RETROUVÉES EN MÉMOIRE (RAG ARRIÈRE-PLAN) ===\n"
-                        for res in rag_results:
-                            rag_context += f"- {res}\n"
-                        rag_context += "========================================================================\n"
+                        for i, res in enumerate(rag_results, 1):
+                            rag_context += f"[{i}] {res}\n"
+                        rag_context += (
+                            "→ Si ta réponse s'appuie sur l'une de ces connaissances, CITE sa source "
+                            "entre parenthèses à la fin de la phrase concernée, ex. « (source : "
+                            "roman.txt, partie 3) » — jamais d'affirmation tirée de la mémoire sans source.\n"
+                            "========================================================================\n")
                         # Volatile (dépend du message courant) → hors du bloc caché.
                         volatile_context += rag_context
                 except Exception as e:
