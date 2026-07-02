@@ -187,6 +187,30 @@ def get_daily_briefing(city: str = "") -> str:
     else:
         briefing += "- *Rien à acheter de prévu.* 🛒\n"
         
+    # 3bis. MAILS NON LUS — uniquement si l'IMAP est configuré (digest unifié : plus
+    # besoin de demander séparément « mes mails » le matin). Liste compacte, zéro LLM.
+    try:
+        from tools import email_tools
+        if email_tools.is_configured():
+            inbox = (email_tools.read_inbox(limit=8, unread_only=True) or "").strip()
+            briefing += "\n📧 **Mails non lus** :\n"
+            if inbox and not inbox.lower().startswith("erreur"):
+                mail_lines = [l for l in inbox.splitlines() if l.strip().startswith("[id")]
+                if mail_lines:
+                    for l in mail_lines[:6]:
+                        # « [id 42] De: x | Sujet: y | Date: z » → on compacte (sans l'id ni la date).
+                        compact = l.split("]", 1)[-1].strip()
+                        compact = compact.split("| Date:")[0].strip(" |")
+                        briefing += f"- {compact[:110]}\n"
+                    if len(mail_lines) > 6:
+                        briefing += f"- *… et {len(mail_lines) - 6} autre(s).*\n"
+                else:
+                    briefing += "- *Boîte à jour, rien de non lu.* ✅\n"
+            else:
+                briefing += "- *Boîte à jour, rien de non lu.* ✅\n"
+    except Exception as e:  # noqa: BLE001
+        print(f"📧 [Briefing Erreur Mails] {e}")
+
     # 4. INFRASTRUCTURE (Proxmox) — uniquement si configuré pour l'utilisateur courant.
     try:
         from core import proxmox

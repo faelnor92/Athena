@@ -34,3 +34,23 @@ def test_get_daily_briefing():
 if __name__ == "__main__":
     test_get_daily_briefing()
     print("\nTous les tests de briefing passent.")
+
+
+def test_briefing_inclut_les_mails_si_configures(monkeypatch):
+    """Digest unifié : quand l'IMAP est configuré, le briefing liste les mails non lus
+    (compact, sans id ni date) ; sinon, aucune section mail."""
+    from tools import briefing_tools, email_tools
+
+    monkeypatch.setattr(email_tools, "is_configured", lambda: True)
+    monkeypatch.setattr(email_tools, "read_inbox", lambda limit=8, unread_only=True: (
+        "2 non-lus :\n"
+        "[id 41] De: Impôts <ne-pas-repondre@dgfip.fr> | Sujet: Votre échéance | Date: Wed, 02 Jul\n"
+        "[id 42] De: École <dir@ecole.fr> | Sujet: Réunion parents | Date: Wed, 02 Jul"))
+    b = briefing_tools.get_daily_briefing(city="Strasbourg")
+    assert "📧" in b and "Votre échéance" in b and "Réunion parents" in b
+    assert "[id 41]" not in b, "l'id IMAP ne doit pas apparaître dans le digest"
+
+    monkeypatch.setattr(email_tools, "is_configured", lambda: False)
+    b2 = briefing_tools.get_daily_briefing(city="Strasbourg")
+    assert "📧" not in b2, "pas d'IMAP configuré → pas de section mails"
+    print("OK: briefing = digest unifié (mails inclus si configurés)")
