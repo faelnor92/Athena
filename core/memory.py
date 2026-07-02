@@ -293,6 +293,29 @@ class SemanticMemory:
                 return 0
         return len(to_del)
 
+    def get_by_source(self, source: str) -> list:
+        """Documents d'une source donnée : [{id, ts, content}], du plus ancien au plus
+        récent. Sert à la distillation périodique (retours d'expérience → leçons)."""
+        try:
+            res = self._coll().get(where={"source": source}, include=["documents", "metadatas"])
+        except Exception:
+            return []
+        out = [{"id": i, "ts": (m or {}).get("ts", 0), "content": d or ""}
+               for i, d, m in zip(res.get("ids", []) or [],
+                                  res.get("documents", []) or [],
+                                  res.get("metadatas", []) or [])]
+        return sorted(out, key=lambda x: x["ts"])
+
+    def delete_ids(self, ids: list) -> int:
+        """Supprime des documents par id (best-effort). Renvoie le nb demandé."""
+        if not ids:
+            return 0
+        try:
+            self._coll().delete(ids=list(ids))
+            return len(ids)
+        except Exception:
+            return 0
+
     def list_documents(self, limit: int = 200) -> list:
         """Liste les documents indexés : [{id, source, preview}]."""
         try:

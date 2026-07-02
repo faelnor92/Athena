@@ -67,10 +67,56 @@ class _LearningMixin:
                     print(f"[AUTO-AMÉLIORATION] {pruned} ancien(s) retour(s) élagué(s) (cap {keep}).")
             except Exception:
                 pass
+            # Distillation en LEÇONS quand les rapports s'accumulent (même philosophie
+            # que la consolidation Chronos : dédup/fusion au lieu d'empilement infini).
+            try:
+                self._distill_experiences(agent)
+            except Exception as e:
+                print(f"[distillation erreur] {e}")
             steps.append({"type": "self_improve", "agent": agent.name, "content": report})
             print(f"[\033[96mAUTO-AMÉLIORATION\033[0m] Retour d'expérience archivé.")
         except Exception as e:
             print(f"[\033[91mAuto-amélioration erreur\033[0m] {e}")
+
+    def _distill_experiences(self, agent: Agent):
+        """Distille les VIEUX rapports d'expérience en un document unique de LEÇONS
+        compactes (dédupliquées, contradictions résolues au profit du récent), qui
+        resurgit via le RAG comme n'importe quel document. Déclenchée quand
+        EXPERIENCE_DISTILL_AT rapports s'accumulent (défaut 30) ; les
+        EXPERIENCE_DISTILL_KEEP plus récents (défaut 10) restent bruts."""
+        import tools.memory_tools as mt
+        distill_at = int(os.getenv("EXPERIENCE_DISTILL_AT", "30") or 30)
+        keep_raw = int(os.getenv("EXPERIENCE_DISTILL_KEEP", "10") or 10)
+        if distill_at <= 0:
+            return  # désactivé
+        reports = mt.semantic_mem.get_by_source("retour_experience")
+        if len(reports) < distill_at:
+            return
+        old = reports[:-keep_raw] if keep_raw > 0 else reports
+        if not old:
+            return
+        lessons_docs = mt.semantic_mem.get_by_source("lecons_experience")
+        current_lessons = lessons_docs[-1]["content"] if lessons_docs else ""
+        corpus = "\n\n---\n\n".join(r["content"][:600] for r in old)[:9000]
+        resp = self._complete(self._utility_model(agent.model), [
+            {"role": "system", "content": (
+                "Tu es un module de CONSOLIDATION de mémoire. On te donne les LEÇONS déjà "
+                "établies (peut être vide) et une série de comptes-rendus d'expérience bruts. "
+                "Fusionne le tout en AU PLUS 12 leçons NUMÉROTÉES, en français : actionnables, "
+                "génériques (pas liées à une tâche unique), dédupliquées. En cas de "
+                "contradiction, garde la version la plus récente (les comptes-rendus sont "
+                "du plus ancien au plus récent). Réponds UNIQUEMENT par la liste.")},
+            {"role": "user", "content": f"LEÇONS ACTUELLES :\n{current_lessons or '(aucune)'}"
+                                        f"\n\n--- COMPTES-RENDUS À DISTILLER ---\n{corpus}"},
+        ], tools_schema=None)
+        lessons = (resp.choices[0].message.content or "").strip()
+        if not lessons or len(lessons) < 20:
+            return  # distillation ratée → on ne détruit rien
+        mt.semantic_mem.delete_ids([d["id"] for d in lessons_docs])
+        mt.store_document("LEÇONS TIRÉES DE L'EXPÉRIENCE (consolidées) :\n" + lessons[:4000],
+                          source="lecons_experience")
+        mt.semantic_mem.delete_ids([r["id"] for r in old])
+        print(f"[\033[96mAUTO-AMÉLIORATION\033[0m] {len(old)} rapports distillés en leçons consolidées.")
 
     def _extract_graph_facts(self, agent: Agent, messages: list, steps: list):
         """CHRONOS — mémoire relationnelle à long terme. Extrait de l'échange les FAITS
