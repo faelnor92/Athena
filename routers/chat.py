@@ -702,6 +702,12 @@ async def list_runs(limit: int = 50, status: str = None):
     return {"runs": run_store.list(limit=limit, status=status)}
 
 
+@router.get("/api/runs/interrupted")
+async def interrupted_runs_endpoint():
+    """Runs tués par un redémarrage (checkpoint par tour jamais finalisé) — reprenables."""
+    return {"runs": swarm.list_interrupted_runs()}
+
+
 @router.get("/api/runs/{run_id}")
 async def get_run(run_id: str):
     """Détail complet d'un run (étapes incluses) pour inspection/rejeu."""
@@ -739,12 +745,6 @@ async def replay_run_endpoint(run_id: str):
     if result.get("error"):
         raise HTTPException(status_code=404, detail=result["error"])
     return result
-
-
-@router.get("/api/runs/interrupted")
-async def interrupted_runs_endpoint():
-    """Runs tués par un redémarrage (checkpoint par tour jamais finalisé) — reprenables."""
-    return {"runs": swarm.list_interrupted_runs()}
 
 
 @router.post("/api/runs/{run_id}/resume")

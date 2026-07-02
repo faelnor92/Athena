@@ -4617,8 +4617,72 @@ if (modalTabDoctor && paneDoctor) {
     modalTabDoctor.addEventListener("click", () => switchModalTab(modalTabDoctor, () => {
         paneDoctor.style.display = "block";
         runDoctor();
+        loadAuditLog();
     }));
 }
+
+// ── Journal d'audit (admin) : /api/audit, filtres type + acteur/IP ────────────
+const _AUDIT_ICONS = {
+    login: "🔓", login_failed: "❌", login_blocked: "⛔", logout: "🚪",
+    register: "🆕", register_failed: "❌", register_blocked: "⛔",
+    llm_throttled: "🐌", user_created: "👤", user_deleted: "🗑️",
+    password_changed: "🔑", password_reset: "🔑", mfa_enabled: "🔐", mfa_disabled: "🔓",
+};
+
+async function loadAuditLog() {
+    const box = document.getElementById("audit-results");
+    const sel = document.getElementById("audit-filter-action");
+    if (!box) return;
+    const action = sel?.value || "";
+    box.innerHTML = "<div style='opacity:.5;padding:8px;'>Chargement…</div>";
+    try {
+        const r = await apiFetch("/api/audit?limit=300" + (action ? "&action=" + encodeURIComponent(action) : ""));
+        if (r.status === 403) {
+            const s = document.getElementById("audit-section");
+            if (s) s.style.display = "none";
+            return;
+        }
+        const events = (await r.json()).events || [];
+        // Peuple le filtre de types avec les actions réellement présentes (une fois).
+        if (sel && sel.options.length <= 1) {
+            [...new Set(events.map(e => e.action))].sort().forEach(a => {
+                const o = document.createElement("option");
+                o.value = a; o.textContent = a;
+                sel.appendChild(o);
+            });
+        }
+        const actorQ = (document.getElementById("audit-filter-actor")?.value || "").trim().toLowerCase();
+        const shown = actorQ
+            ? events.filter(e => (e.actor + " " + e.ip).toLowerCase().includes(actorQ))
+            : events;
+        box.innerHTML = "";
+        if (!shown.length) {
+            box.innerHTML = "<div style='opacity:.5;padding:8px;text-align:center;'>Aucun événement.</div>";
+            return;
+        }
+        shown.forEach(e => {
+            const row = document.createElement("div");
+            row.style.cssText = "display:flex;gap:8px;align-items:baseline;padding:3px 6px;border-radius:4px;background:rgba(255,255,255,0.02);font-family:monospace;";
+            const when = new Date((e.ts || 0) * 1000);
+            const danger = /failed|blocked|denied|throttl/.test(e.action || "");
+            row.innerHTML =
+                `<span style="opacity:.5;white-space:nowrap;">${when.toLocaleDateString()} ${when.toLocaleTimeString()}</span>` +
+                `<span style="white-space:nowrap;${danger ? "color:#ff5b89;" : "color:var(--accent-cyan);"}">${_AUDIT_ICONS[e.action] || "•"} ${escapeHtml(e.action || "?")}</span>` +
+                `<span style="opacity:.85;">${escapeHtml(e.actor || "?")}</span>` +
+                (e.ip ? `<span style="opacity:.5;">${escapeHtml(e.ip)}</span>` : "") +
+                (e.target || e.detail ? `<span style="opacity:.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml((e.target || "") + " " + (e.detail || ""))}">${escapeHtml(((e.target || "") + " " + (e.detail || "")).slice(0, 80))}</span>` : "");
+            box.appendChild(row);
+        });
+    } catch (err) {
+        box.innerHTML = "<div style='color:#ff5b89;padding:8px;'>Erreur de chargement du journal.</div>";
+    }
+}
+const _btnAuditRefresh = document.getElementById("btn-audit-refresh");
+if (_btnAuditRefresh) _btnAuditRefresh.addEventListener("click", loadAuditLog);
+const _auditActorInput = document.getElementById("audit-filter-actor");
+if (_auditActorInput) _auditActorInput.addEventListener("input", () => loadAuditLog());
+const _auditActionSel = document.getElementById("audit-filter-action");
+if (_auditActionSel) _auditActionSel.addEventListener("change", () => loadAuditLog());
 
 // -------------------------------------------------------------------------
 // ONGLET : MESSAGERIES & NOTIFICATIONS
@@ -7080,6 +7144,59 @@ async function resumeActiveRun() {
     }
 }
 
+// ── Tâches interrompues par un redémarrage : bandeau de reprise au chargement.
+// Les checkpoints (runs swarm par tour, jobs par chapitre) existent côté serveur —
+// ce bandeau ferme la boucle : l'utilisateur VOIT qu'il peut reprendre.
+async function checkInterruptedWork() {
+    let runs = [], jobs = [];
+    try {
+        const r = await apiFetch("/api/runs/interrupted");
+        if (r.ok) runs = (await r.json()).runs || [];
+    } catch (e) {}
+    try {
+        const r = await apiFetch("/api/redaction/jobs");
+        if (r.ok) jobs = ((await r.json()).jobs || []).filter(j => j.status === "interrupted" && j.resumable);
+    } catch (e) {}
+    const total = runs.length + jobs.length;
+    if (!total) return;
+
+    const banner = document.createElement("div");
+    banner.id = "resume-banner";
+    banner.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9500;"
+        + "display:flex;gap:10px;align-items:center;padding:10px 16px;border-radius:10px;"
+        + "background:rgba(20,24,40,0.97);border:1px solid rgba(255,184,108,0.5);box-shadow:0 6px 24px rgba(0,0,0,0.5);"
+        + "font-size:0.85rem;max-width:min(92vw,640px);";
+    const what = [];
+    if (runs.length) what.push(`${runs.length} tâche(s) d'agent`);
+    if (jobs.length) what.push(`${jobs.length} opération(s) longue(s) (${jobs.map(j => j.label).join(", ").slice(0, 60)}…)`);
+    banner.innerHTML = `<span>⏸️ <strong>${total} tâche(s) interrompue(s)</strong> par un redémarrage : ${what.join(" + ")}.</span>`;
+    const btnGo = document.createElement("button");
+    btnGo.className = "btn btn-primary";
+    btnGo.style.cssText = "padding:5px 12px;font-size:0.78rem;white-space:nowrap;";
+    btnGo.textContent = "▶️ Reprendre";
+    btnGo.addEventListener("click", async () => {
+        btnGo.disabled = true;
+        btnGo.textContent = "⏳…";
+        let ok = 0;
+        for (const r of runs) {
+            try { if ((await apiFetch(`/api/runs/${encodeURIComponent(r.run_id)}/resume`, { method: "POST" })).ok) ok++; } catch (e) {}
+        }
+        for (const j of jobs) {
+            try { if ((await apiFetch(`/api/redaction/job/${encodeURIComponent(j.id)}/resume`, { method: "POST" })).ok) ok++; } catch (e) {}
+        }
+        banner.remove();
+        pushNotification("Reprise lancée", `${ok}/${total} tâche(s) reprennent là où elles en étaient — tu seras notifié à la fin.`, "success");
+    });
+    const btnNo = document.createElement("button");
+    btnNo.className = "btn btn-secondary";
+    btnNo.style.cssText = "padding:5px 10px;font-size:0.78rem;";
+    btnNo.textContent = "Ignorer";
+    btnNo.addEventListener("click", () => banner.remove());
+    banner.appendChild(btnGo);
+    banner.appendChild(btnNo);
+    document.body.appendChild(banner);
+}
+
 async function init() {
     await reloadSwarmConfig();
     await refreshMemory();
@@ -7091,6 +7208,7 @@ async function init() {
     setActiveAgentVisual(orchestratorName());
     initSpeech();
     resumeActiveRun();
+    checkInterruptedWork();
 }
 
 init();
@@ -7909,7 +8027,42 @@ async function loadCockpitData() {
         console.error("Erreur de télémétrie Cockpit :", err);
     }
     loadCockpitRuns();
+    loadLlmHealth();
 }
+
+// ── Santé des fournisseurs LLM (scheduler proactif, cf. core/llm_health) ────
+async function loadLlmHealth() {
+    const box = document.getElementById("cockpit-llm-health");
+    if (!box) return;
+    try {
+        const res = await apiFetch("/api/llm/health");
+        if (!res.ok) return;
+        const models = (await res.json()).models || {};
+        const names = Object.keys(models);
+        box.innerHTML = "";
+        if (!names.length) {
+            box.innerHTML = "<div style='text-align:center;padding:10px;opacity:.6;font-size:.78rem;'>🟢 Tous les fournisseurs sont sains — aucun disjoncteur ouvert.</div>";
+            return;
+        }
+        names.forEach(name => {
+            const st = models[name] || {};
+            const cooling = (st.cooldown_remaining_s || 0) > 0;
+            const row = document.createElement("div");
+            row.className = "service-item";
+            row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;";
+            const badge = cooling
+                ? `<span style="color:#ffb86c;">⏸️ en cooldown ${Math.ceil(st.cooldown_remaining_s)}s${st.rate_limited ? " (limite de débit)" : ""}</span>`
+                : `<span style="color:#ffb86c;">⚠️ ${st.fails || 0} échec(s) récent(s)</span>`;
+            row.innerHTML = `<div style="min-width:0;flex:1;">
+                    <strong style="font-family:monospace;font-size:.8rem;color:var(--accent-cyan);">${escapeHtml(name)}</strong>
+                    ${st.last_err ? `<div style="font-size:.68rem;opacity:.55;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(st.last_err)}">${escapeHtml(st.last_err.slice(0, 110))}</div>` : ""}
+                </div><div style="font-size:.74rem;white-space:nowrap;">${badge}</div>`;
+            box.appendChild(row);
+        });
+    } catch (e) { /* silencieux */ }
+}
+const _btnLlmHealth = document.getElementById("btn-refresh-llm-health");
+if (_btnLlmHealth) _btnLlmHealth.addEventListener("click", loadLlmHealth);
 
 // ── Timeline des runs passés (debug / replay) ────────────────────────────────
 // Liste GET /api/runs ; clic sur un run → GET /api/runs/{id} et rendu chronologique

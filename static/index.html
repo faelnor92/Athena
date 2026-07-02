@@ -239,6 +239,17 @@
                             </div>
                         </div>
                         
+                        <!-- Santé des fournisseurs LLM (scheduler proactif) -->
+                        <div class="glass panel-card-content" style="margin-top: 16px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                <h5>🛟 Santé des fournisseurs LLM</h5>
+                                <button id="btn-refresh-llm-health" class="btn" style="padding: 2px 8px; font-size: 0.7rem; background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.15);" title="Actualiser">🔄</button>
+                            </div>
+                            <div class="services-list" id="cockpit-llm-health" style="flex-direction: column; align-items: stretch;">
+                                <!-- Injecté par JS : vide = tous les modèles sont sains -->
+                            </div>
+                        </div>
+
                         <!-- Timeline des runs passés (debug / replay) -->
                         <div class="glass panel-card-content" style="margin-top: 16px;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
@@ -1185,6 +1196,19 @@
                         <button type="button" id="btn-session-search" class="btn">Chercher</button>
                     </div>
                     <div id="session-search-results" style="margin-top: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto;"></div>
+
+                    <div id="audit-section">
+                        <h3 style="margin-top: 20px;">🛡️ Journal d'audit <span style="font-size:0.7rem;opacity:0.6;">(admin)</span></h3>
+                        <p class="section-desc">Événements de sécurité : connexions, échecs, actions sensibles, blocages anti-abus.</p>
+                        <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                            <select id="audit-filter-action" style="flex: 1; min-width: 150px;">
+                                <option value="">Tous les événements</option>
+                            </select>
+                            <input type="text" id="audit-filter-actor" placeholder="filtrer par acteur/IP…" style="flex: 1; min-width: 140px;">
+                            <button type="button" id="btn-audit-refresh" class="btn">↻ Charger</button>
+                        </div>
+                        <div id="audit-results" style="margin-top: 10px; display: flex; flex-direction: column; gap: 3px; max-height: 320px; overflow-y: auto; font-size: 0.74rem;"></div>
+                    </div>
                 </div>
 
                 <div class="modal-pane" id="pane-plugins" style="display: none;">
@@ -2010,7 +2034,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/anyword-hint.min.js"></script>
 
     <script src="i18n.js?v=20260608_lang2"></script>
-    <script src="app.js?v=20260702_ui2"></script>
+    <script src="app.js?v=20260703_qw1"></script>
     <!-- Open Space 2.0 : doit venir APRÈS app.js (redéfinit window.rebuildOfficeFloor) -->
     <script src="office.js?v=20260609_os9"></script>
     <!-- Câblage des interactions (CSP stricte : plus d'attributs onclick inline).
