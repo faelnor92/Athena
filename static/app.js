@@ -3416,7 +3416,7 @@ if (_settingsGlobalSearch) {
 // ONGLET : COMPORTEMENT & SÉCURITÉ (réglages data-driven, écrits dans .env)
 // -------------------------------------------------------------------------
 const BEHAVIOR_SCHEMA = [
-    { section: "Exécution & garde-fous", icon: "⚙️", fields: [
+    { id: "exec", section: "Exécution & garde-fous", icon: "⚙️", fields: [
         { key: "SANDBOX_MODE", label: "Sandbox d'exécution", help: "Où s'exécute le code/les commandes. « Docker » = isolé (recommandé). « Local » = sur la machine, sans isolation.", type: "select", options: [["docker", "Docker (isolé)"], ["off", "Local (NON isolé)"]], def: "docker" },
         { key: "LLM_MAX_RETRIES", label: "Réessais en cas d'erreur LLM", help: "Nombre de tentatives si le modèle échoue (réseau, surcharge).", type: "number", def: "2" },
         { key: "SWARM_MAX_PARALLEL", label: "Tâches en parallèle (max)", help: "Combien d'outils/agents peuvent travailler en même temps.", type: "number", def: "4" },
@@ -3424,7 +3424,7 @@ const BEHAVIOR_SCHEMA = [
         { key: "SWARM_MAX_TOKENS", label: "Budget tokens par requête", help: "Limite de tokens consommés par réponse. 0 = illimité.", type: "number", def: "0" },
         { key: "BUDGET_DAILY_LIMIT", label: "Alerte budget quotidien (€)", help: "Te prévient quand le coût du jour dépasse ce montant. 0 = désactivé.", type: "number", def: "0" },
     ]},
-    { section: "Sécurité", icon: "🔒", fields: [
+    { id: "security", section: "Sécurité", icon: "🔒", fields: [
         { key: "AUTO_APPROVE_SENSITIVE", label: "Auto-approuver les actions sensibles", help: "Si activé, Athena exécute les actions risquées (shell, suppression…) SANS te demander. Déconseillé.", type: "toggle", def: "false" },
         { key: "SENSITIVE_TOOLS", label: "Liste des outils sensibles", help: "Outils nécessitant une confirmation (séparés par des virgules). Vide = liste par défaut sûre ; « none » = tout désactiver (déconseillé).", type: "text", def: "" },
         { key: "APPROVAL_TIMEOUT", label: "Délai d'approbation (s)", help: "Temps laissé pour confirmer une action sensible (Telegram/web) avant abandon.", type: "number", def: "600" },
@@ -3445,7 +3445,7 @@ const BEHAVIOR_SCHEMA = [
         { key: "TELEGRAM_REQUIRE_PAIRING", label: "Pairage Telegram obligatoire", help: "Exige une autorisation avant qu'un compte Telegram puisse parler à Athena.", type: "toggle", def: "true" },
         { key: "ACTIVE_WORKSPACE_DIR", label: "Dossier de travail", help: "Où Athena lit/écrit les fichiers. Vide = dossier « workspace/ ».", type: "text", def: "" },
     ]},
-    { section: "Fiabilité LLM (timeouts, secours, santé des fournisseurs)", icon: "🛟", fields: [
+    { id: "llmrel", section: "Fiabilité LLM (timeouts, secours, santé des fournisseurs)", icon: "🛟", fields: [
         { key: "LLM_REQUEST_TIMEOUT", label: "Timeout par requête LLM (s)", help: "Un endpoint lent échoue vite au lieu de bloquer la réponse plusieurs minutes. 0 = sans limite.", type: "number", def: "180" },
         { key: "LLM_MAX_TOKENS", label: "Longueur max d'une réponse (tokens)", help: "Plafond de génération par appel LLM.", type: "number", def: "4000" },
         { key: "STREAM_TOKENS", label: "Réponse en direct (streaming)", help: "Affiche la réponse au fil de l'eau (latence minimale).", type: "toggle", def: "true" },
@@ -3459,7 +3459,7 @@ const BEHAVIOR_SCHEMA = [
         { key: "TOOL_FILTER_ENABLED", label: "Filtrer les outils par pertinence", help: "N'expose au modèle que les outils utiles à la requête (grosse économie de tokens). Un outil masqué reste exécutable.", type: "toggle", def: "true" },
         { key: "TOOL_FILTER_MIN", label: "Seuil de déclenchement du filtre", help: "Le filtre ne s'active qu'au-delà de N outils disponibles.", type: "number", def: "20" },
     ]},
-    { section: "Comportement d'Athena", icon: "🤖", fields: [
+    { id: "behavior", section: "Comportement d'Athena", icon: "🤖", fields: [
         { key: "AUTO_CONTINUE", label: "Agir sans attendre « vas-y »", help: "Quand Athena annonce une action, elle l'exécute directement (sauf si elle te pose une question).", type: "toggle", def: "true" },
         { key: "AUTO_CONTINUE_MAX", label: "Relances auto max", help: "Nombre de relances automatiques par tour (anti-boucle).", type: "number", def: "2" },
         { key: "DELEGATION_ROUTER", label: "Aiguillage vers le bon agent", help: "Athena confie la tâche au spécialiste le plus adapté (Codeur, Auteur…).", type: "toggle", def: "true" },
@@ -3473,14 +3473,14 @@ const BEHAVIOR_SCHEMA = [
         { key: "EXPERIENCE_MAX", label: "Souvenirs d'expérience gardés", help: "Nombre de retours d'expérience conservés pour l'auto-amélioration.", type: "number", def: "50" },
         { key: "DOC_MAX_CHUNKS", label: "Passages max par document", help: "Quand Athena analyse un long document, combien de passages au maximum.", type: "number", def: "60" },
     ]},
-    { section: "Modèles par fonction — globaux (chat · 🎨 Design · 🧩 Code se règlent par compte dans « Mon modèle & clés LLM »)", icon: "🎛️", fields: [
+    { id: "models", section: "Modèles par fonction — globaux (chat · 🎨 Design · 🧩 Code se règlent par compte dans « Mon modèle & clés LLM »)", icon: "🎛️", fields: [
         { key: "VISION_MODEL", label: "Vision (analyse d'images)", help: "Modèle multimodal qui « voit » les images (ex. custom/chat-gemma).", type: "model", def: "custom/chat-gemma" },
         { key: "OCR_MODEL", label: "OCR (texte des images/PDF)", help: "Transcrit le texte des images/PDF scannés. Vide = le modèle de vision ci-dessus.", type: "model", def: "", emptyLabel: "⭐ Modèle de vision (défaut)" },
         { key: "DOCUMENT_MODEL", label: "Rédaction (réviser/traduire)", help: "Atelier d'écriture (romans). Vide = le modèle d'Athena. Ex. custom/gemma pour un rendu littéraire.", type: "model", def: "", emptyLabel: "⭐ Modèle d'Athena (défaut)" },
         { key: "FAST_MODEL", label: "Rapide (micro-décisions internes)", help: "Petit modèle pour les décisions internes rapides. Vide = le modèle de l'agent.", type: "model", def: "", emptyLabel: "⭐ Modèle de l'agent (défaut)" },
         { key: "FALLBACK_MODELS", label: "Secours (si le modèle principal échoue)", help: "Modèles essayés en repli, dans l'ordre, si le principal échoue (séparés par des virgules).", type: "text", def: "" },
     ]},
-    { section: "Mémoire", icon: "🧠", fields: [
+    { id: "memory", section: "Mémoire", icon: "🧠", fields: [
         { key: "MEMORY_MAX_MESSAGES", label: "Compaction de conversation", help: "Au-delà de N messages, la conversation est résumée pour rester rapide. 0 = jamais.", type: "number", def: "40" },
         { key: "MEMORY_KEEP_RECENT", label: "Messages récents gardés intacts", help: "Combien de messages récents sont conservés mot pour mot lors de la compaction.", type: "number", def: "12" },
         { key: "GRAPH_AUTO_EXTRACT", label: "Mémoire-graphe : apprendre les faits", help: "Athena retient les faits durables des conversations (relations, préférences, lieux…).", type: "toggle", def: "true" },
@@ -3495,22 +3495,22 @@ const BEHAVIOR_SCHEMA = [
         { key: "EMBEDDING_MODEL", label: "Modèle d'embedding (si endpoint)", help: "Ex. bge-m3 ou qwen3-embedding. Utilisé seulement avec le moteur « Endpoint ».", type: "text", def: "bge-m3" },
         { key: "EMBEDDING_API_BASE", label: "URL des embeddings", help: "Vide = réutilise l'URL de ton modèle principal (CUSTOM_LLM_API_BASE).", type: "text", def: "" },
     ]},
-    { section: "Voix", icon: "🔊", fields: [
+    { id: "voice", section: "Voix", icon: "🔊", fields: [
         { key: "VOICE_EMOTION_TAGS", label: "Voix émotionnelle", help: "Athena colore sa voix selon le ton (joie, empathie…). Le serveur TTS et le choix de la voix se règlent dans Réglages → 🛰️ Satellites (contrôles dédiés : liste de voix, vitesse, test).", type: "toggle", def: "true" },
         { key: "TTS_CACHE_MAX_MB", label: "Cache audio (Mo)", help: "Les phrases déjà synthétisées sont réutilisées (régénérer un livre audio ne refait que les passages modifiés). 0 = purge quasi immédiate.", type: "number", def: "500" },
         { key: "AUDIOBOOK_VOICES", label: "Voix du livre audio (JSON)", help: 'Bouton 🎧 de l\'onglet Écriture. Ex. {"narration":"af_heart","dialogue":"am_adam"} — ou voix PAR PERSONNAGE : {"narration":"af_heart","personnages":{"Alice":"af_nova"},"pool":["am_adam","bf_emma"]}. Vide = la voix TTS configurée pour tout.', type: "text", def: "" },
         { key: "RUN_COMPLETED_NOTIFY", label: "Notifier la fin des tâches longues", help: "Prévient (Telegram/webhook) quand une tâche lancée hors du chat en direct (routine, API, page fermée) se termine.", type: "toggle", def: "true" },
         { key: "RUN_COMPLETED_VOICE_MIN_S", label: "Annonce vocale à partir de (s)", help: "Une tâche vocale plus longue que N secondes est annoncée à sa fin sur le satellite.", type: "number", def: "120" },
     ]},
-    { section: "Compétences auto-apprises (période d'essai)", icon: "🧪", fields: [
+    { id: "skills", section: "Compétences auto-apprises (période d'essai)", icon: "🧪", fields: [
         { key: "SKILL_MIN_TOOL_CALLS", label: "Seuil d'apprentissage", help: "Une compétence n'est envisagée que pour les tâches substantielles (≥ N appels d'outils) — évite le bruit.", type: "number", def: "5" },
         { key: "SKILL_CANARY_PROMOTE", label: "Succès avant adoption", help: "Une nouvelle compétence est à l'essai : adoptée définitivement après N usages réels réussis.", type: "number", def: "3" },
         { key: "SKILL_CANARY_MAX_FAILS", label: "Échecs avant retrait", help: "Une compétence à l'essai qui échoue N fois est écartée automatiquement.", type: "number", def: "3" },
     ]},
-    { section: "Vision & écran", icon: "👁️", fields: [
+    { id: "vision", section: "Vision & écran", icon: "👁️", fields: [
         { key: "COMPUTER_USE", label: "Capture d'écran", help: "Permet à Athena de capturer/analyser l'écran. Inutile sur un serveur sans écran.", type: "toggle", def: "false" },
     ]},
-    { section: "Domotique & automatisation", icon: "🏠", fields: [
+    { id: "home", section: "Domotique & automatisation", icon: "🏠", fields: [
         { key: "PRESENCE_ENTITY", label: "Pièce courante (Home Assistant)", help: "Entité HA indiquant la pièce où tu es (pour « follow-me »). Vide = désactivé.", type: "text", def: "" },
         { key: "N8N_API_URL", label: "n8n — URL de l'instance", help: "Racine de ton n8n (ex. https://n8n.local), SANS /api/v1. Active la découverte/gestion des workflows par l'API.", type: "text", def: "" },
         { key: "N8N_API_KEY", label: "n8n — Clé API", help: "n8n → Settings → n8n API → Create API key. Donne à Athena l'accès à tes workflows (mutations soumises à validation). Hôte privé : ajoute-le à NET_GUARD_ALLOW_HOSTS.", type: "password", def: "" },
@@ -3518,7 +3518,7 @@ const BEHAVIOR_SCHEMA = [
         { key: "_n8n_test", label: "n8n — Connexion", help: "Vérifie que l'URL + la clé API répondent (enregistre d'abord tes réglages).", type: "action", action: "testN8n", actionLabel: "🔌 Tester la connexion" },
         { key: "N8N_WORKFLOWS", label: "Workflows webhook autorisés (sans API)", help: "Optionnel si l'API est configurée. JSON {\"nom\": \"url du webhook\"} pour déclencher des workflows par trigger_workflow.", type: "text", def: "" },
     ]},
-    { section: "Intégrations externes (météo · trafic · domicile)", icon: "🌍", fields: [
+    { id: "integrations", section: "Intégrations externes (météo · trafic · domicile)", icon: "🌍", fields: [
         { key: "WEATHER_CITY", label: "Ville (météo)", help: "Ville par défaut pour la météo et le briefing (ex. Strasbourg). Vide = déduite des coordonnées ci-dessous si renseignées.", type: "text", def: "" },
         { key: "WEATHER_LAT", label: "Latitude (météo hyperlocale)", help: "Position précise pour une météo au quartier près (ex. 48.5839). Vide = on utilise la ville.", type: "text", def: "" },
         { key: "WEATHER_LON", label: "Longitude (météo hyperlocale)", help: "Position précise (ex. 7.7455). À renseigner avec la latitude.", type: "text", def: "" },
@@ -3526,7 +3526,7 @@ const BEHAVIOR_SCHEMA = [
         { key: "HOME_ADDRESS", label: "Adresse du domicile (départ)", help: "Point de départ pour les ALERTES DE DÉPART du briefing (« pars à 18h26 pour ton RDV de 19h »). Adresse ou ville. Vide = on retombe sur la ville météo. Nécessite la clé TomTom + un lieu sur tes rendez-vous.", type: "text", def: "" },
         { key: "DEPARTURE_BUFFER_MIN", label: "Marge avant départ (min)", help: "Minutes ajoutées au trajet (préparation, stationnement) pour calculer l'heure de départ.", type: "number", def: "10" },
     ]},
-    { section: "Proactivité & Codeur", icon: "🔁", fields: [
+    { id: "coder", section: "Proactivité & Codeur", icon: "🔁", fields: [
         { key: "HABIT_MINING", label: "Suggestions de routines (habitudes)", help: "Athena observe tes requêtes récurrentes à heure régulière et propose de créer des routines (« tu demandes la météo chaque matin → routine 8h ? »).", type: "toggle", def: "true" },
         { key: "CODE_REVIEW", label: "Revue auto du code", help: "Après les tests, le Codeur relit ses modifications (sécurité + qualité) et corrige les points avant de conclure.", type: "toggle", def: "true" },
         { key: "SWARM_VERIFY_SOFT_LIMIT", label: "Plafond de tentatives de vérification", help: "Nombre max de tentatives de test/vérif d'un agent dans une tâche avant conclusion forcée (anti-boucle).", type: "number", def: "8" },
@@ -3604,7 +3604,8 @@ async function loadConfigBehaviorPane() {
         card.className = "ath-settings-card";
         const hdr = document.createElement("div");
         hdr.className = "ath-settings-sumr";
-        hdr.innerHTML = `<span>${group.icon || "•"} ${group.section}</span><span class="ath-chev">▾</span>`;
+        const _tSec = (window.AthenaI18n && group.id) ? AthenaI18n.t("setsec." + group.id) : null;
+        hdr.innerHTML = `<span>${group.icon || "•"} ${_tSec || group.section}</span><span class="ath-chev">▾</span>`;
         const body = document.createElement("div");
         body.className = "ath-settings-body";
         hdr.addEventListener("click", () => card.classList.toggle("collapsed"));
@@ -3612,11 +3613,15 @@ async function loadConfigBehaviorPane() {
         group.fields.forEach(f => {
             const row = document.createElement("div");
             row.className = "ath-setting-row";
-            row.dataset.search = (f.label + " " + (f.help || "") + " " + f.key).toLowerCase();
+            // i18n : "set.<CLE>" (label) et "set.<CLE>.h" (aide) — repli propre sur le FR du schéma.
+            const _t = window.AthenaI18n ? AthenaI18n.t : (() => null);
+            const label = _t("set." + f.key) || f.label;
+            const help = _t("set." + f.key + ".h") || f.help;
+            row.dataset.search = (f.label + " " + label + " " + (f.help || "") + " " + (help || "") + " " + f.key).toLowerCase();
             const restartBadge = f.restart
                 ? ' <span class="ath-restart-badge" title="Ce réglage n\'est pris en compte qu\'après un redémarrage du serveur">⟳ redémarrage</span>' : "";
-            row.innerHTML = `<div class="ath-setting-txt"><div class="ath-setting-label">${f.label}${restartBadge}</div>`
-                + (f.help ? `<div class="ath-setting-help">${f.help}</div>` : "")
+            row.innerHTML = `<div class="ath-setting-txt"><div class="ath-setting-label">${label}${restartBadge}</div>`
+                + (help ? `<div class="ath-setting-help">${help}</div>` : "")
                 + `</div><div class="ath-setting-ctrl">${_behaviorFieldControl(f, env)}</div>`;
             body.appendChild(row);
         });
