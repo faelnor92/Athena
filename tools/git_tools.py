@@ -233,3 +233,72 @@ def git_remove_worktree(subdir: str) -> str:
     if rc != 0:
         return f"Erreur : {(errout or out).strip()}"
     return f"Worktree supprimé : {subdir}"
+
+
+def prepare_pull_request(title: str, branch: str = "", base: str = "", subdir: str = "") -> str:
+    """
+    PRÉPARE une Pull Request : bascule/crée la branche si demandé, committe les
+    modifications en attente, et rédige la description (résumé des commits + fichiers
+    touchés). Le PUSH et la création de la PR restent des actions HUMAINES : l'outil
+    renvoie les commandes exactes à exécuter (sécurité : Athena ne pousse jamais).
+
+    Args:
+        title (str): Titre de la PR (sert aussi de message de commit si besoin).
+        branch (str): Branche de travail (créée depuis HEAD si absente). Vide = branche courante.
+        base (str): Branche cible de la PR (défaut : main, sinon master).
+        subdir (str): Travailler dans un worktree (ex. '.worktrees/feat-x').
+
+    Returns:
+        str: Description de PR prête à coller + commandes push/gh à exécuter.
+    """
+    _g = _ro_guard()
+    if _g:
+        return _g
+    err = _need_repo(subdir)
+    if err:
+        return err
+    if not (title or "").strip():
+        return "Erreur : donne un titre à la PR."
+
+    # Branche cible (base) : main, sinon master, sinon celle fournie.
+    if not (base or "").strip():
+        rc, _, _ = _run_git(["rev-parse", "--verify", "main"], subdir=subdir)
+        base = "main" if rc == 0 else "master"
+
+    # Branche de travail : bascule/création si demandée.
+    rc, cur, _ = _run_git(["rev-parse", "--abbrev-ref", "HEAD"], subdir=subdir)
+    cur = (cur or "").strip()
+    if (branch or "").strip() and branch.strip() != cur:
+        b = branch.strip()
+        if not re.match(r"^[A-Za-z0-9._/-]+$", b) or b.startswith("-"):
+            return "Erreur : nom de branche invalide."
+        rc, out, errout = _run_git(["checkout", "-B", b], subdir=subdir)
+        if rc != 0:
+            return f"Erreur checkout : {(errout or out).strip()}"
+        cur = b
+    if cur == base:
+        return (f"Erreur : tu es sur « {base} » (la branche cible). Donne un nom de "
+                "branche de travail (paramètre `branch`).")
+
+    # Commit des modifications en attente (message = titre).
+    rc, status, _ = _run_git(["status", "--porcelain"], subdir=subdir)
+    if (status or "").strip():
+        _run_git(["add", "-A"], subdir=subdir)
+        rc, out, errout = _run_git(["commit", "-m", title.strip()], subdir=subdir)
+        if rc != 0:
+            return f"Erreur commit : {(errout or out).strip()}"
+
+    # Description : commits + fichiers touchés depuis la base.
+    _, log, _ = _run_git(["log", "--oneline", f"{base}..HEAD"], subdir=subdir)
+    _, stat, _ = _run_git(["diff", "--stat", f"{base}...HEAD"], subdir=subdir)
+    if not (log or "").strip():
+        return f"Erreur : aucun commit d'écart avec « {base} » — rien à proposer en PR."
+    body = (f"## {title.strip()}\n\n### Commits\n"
+            + "\n".join(f"- {l}" for l in log.splitlines())
+            + "\n\n### Fichiers modifiés\n```\n" + (stat or "").strip() + "\n```\n")
+    return (f"✅ PR prête sur la branche « {cur} » (cible : {base}).\n\n"
+            f"--- DESCRIPTION (à coller) ---\n{body}\n"
+            f"--- COMMANDES À EXÉCUTER (humain) ---\n"
+            f"git push -u origin {cur}\n"
+            f"gh pr create --base {base} --title \"{title.strip()}\" --body-file <(cat <<'PRBODY'\n{body}\nPRBODY\n)\n"
+            f"(le push n'est volontairement pas fait par Athena)")

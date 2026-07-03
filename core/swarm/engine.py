@@ -61,6 +61,7 @@ import tools.browser_tools
 import tools.document_tools
 import tools.audiobook
 import tools.code_edit
+import tools.parallel_code
 import tools.code_snapshot
 import tools.dev_tools
 import tools.git_tools
@@ -289,6 +290,8 @@ AVAILABLE_TOOLS = {
     "git_create_worktree": tools.git_tools.git_create_worktree,
     "git_list_worktrees": tools.git_tools.git_list_worktrees,
     "git_remove_worktree": tools.git_tools.git_remove_worktree,
+    "prepare_pull_request": tools.git_tools.prepare_pull_request,
+    "parallel_code_tasks": tools.parallel_code.parallel_code_tasks,
     "search_code": tools.code_nav.search_code,
     "find_definition": tools.code_nav.find_definition,
     "find_references": tools.code_nav.find_references,
