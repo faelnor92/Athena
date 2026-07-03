@@ -6,6 +6,19 @@ Benvenuto! Se stai leggendo questa guida, è perché hai appena installato **Ath
 
 ---
 
+## ✨ Novità della versione 0.34.0
+
+- **Assistente al primo avvio**: al primo avvio, Athena ti guida in 3 passi — collegare la tua IA (con vero test di connessione), proteggere l'accesso, scoprire il resto. Rilanciabile da Impostazioni → Diagnostica.
+- **Notifiche sul telefono**: ricevi le richieste di approvazione e la fine delle attività lunghe come notifiche push (senza Telegram) — Impostazioni → Messaggistica → «Attiva su questo dispositivo».
+- **Audiolibro multivoce** 🎧: trasforma un romanzo in un audiolibro dove la narrazione e ogni personaggio possono avere **la propria voce**. Rilanciare dopo una correzione ri-sintetizza solo ciò che è cambiato. Pulsante 🎧 nella scheda Scrittura.
+- **Briefing su misura**: spunta cosa contiene il TUO bollettino del mattino (meteo, appuntamenti, orari di partenza, attività, spesa, email, infrastruttura, avvisi) — ogni membro della famiglia ha il suo. E le email non lette ora fanno parte del briefing.
+- **Cartella della conoscenza**: lascia file di testo in una cartella sorvegliata e Athena li impara automaticamente (modificato = ri-appreso, cancellato = dimenticato). Le risposte tratte dalla memoria ora **citano le fonti**.
+- **Programmatore potenziato**: suddividi un grande lavoro in sotto-attività eseguite **in parallelo** in spazi isolati, più la preparazione di Pull Request (il push resta un tuo gesto).
+- **Cockpit arricchito**: salute dei fornitori IA in diretta, banner «Riprendi» per le attività interrotte da un riavvio, e registro di audit di sicurezza.
+- **Impostazioni in 7 lingue**: tutto il pannello Comportamento (93 impostazioni e relativi aiuti) è tradotto — inglese, spagnolo, italiano, tedesco, cinese, giapponese.
+
+---
+
 ## ✨ Novità della versione 0.33.0
 
 - **Nulla si perde al riavvio**: le operazioni lunghe (revisione o traduzione di un intero romanzo, grandi lavori degli agenti) ora **riprendono da dove erano rimaste** invece di ricominciare da zero. Anche la sintesi vocale è in cache: rigenerare un audiolibro dopo la correzione di un capitolo ri-sintetizza solo ciò che è cambiato.

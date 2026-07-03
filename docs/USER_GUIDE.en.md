@@ -6,6 +6,19 @@ Welcome! If you're reading this guide, you've just installed **Athena**, your mu
 
 ---
 
+## ✨ What's new in version 0.34.0
+
+- **First-run wizard**: on first start, Athena guides you in 3 steps — connect your AI (with a real connection test), secure access, discover what's next. Relaunchable from Settings → Diagnostics.
+- **Notifications on your phone**: receive approval requests and long-task completions as push notifications (no Telegram needed) — Settings → Messaging → "Enable on this device".
+- **Multi-voice audiobook** 🎧: turn a novel into an audiobook where the narration and each character can have **their own voice**. Re-running after a fix only re-synthesizes what changed. 🎧 button in the Writing tab.
+- **Briefing à la carte**: tick what YOUR morning digest contains (weather, appointments, departure times, tasks, shopping, emails, infrastructure, alerts) — each household member has their own. Unread emails are now part of the briefing too.
+- **Knowledge folder**: drop text files into a watched folder and Athena learns them automatically (changed = re-learned, deleted = forgotten). Answers drawn from memory now **cite their sources**.
+- **Boosted Coder**: split a big job into subtasks run **in parallel** in isolated workspaces, plus Pull Request preparation (pushing stays your move).
+- **Richer Cockpit**: live AI-provider health, a "Resume" banner for tasks interrupted by a restart, and a security audit log.
+- **Settings in 7 languages**: the whole Behavior panel (93 settings and their help texts) is translated — English, Spanish, Italian, German, Chinese, Japanese.
+
+---
+
 ## ✨ What's new in version 0.33.0
 
 - **Nothing is lost on restart**: long operations (revising or translating a whole novel, big agent runs) now **resume where they left off** instead of starting over. Speech synthesis is cached too: regenerating an audiobook after fixing one chapter only re-synthesizes what changed.

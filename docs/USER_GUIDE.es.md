@@ -6,6 +6,19 @@
 
 ---
 
+## ✨ Novedades de la versión 0.34.0
+
+- **Asistente de primer arranque**: en el primer inicio, Athena te guía en 3 pasos — conectar tu IA (con prueba real de conexión), asegurar el acceso, descubrir el resto. Relanzable desde Ajustes → Diagnóstico.
+- **Notificaciones en tu teléfono**: recibe las solicitudes de aprobación y los finales de tareas largas como notificaciones push (sin Telegram) — Ajustes → Mensajería → «Activar en este dispositivo».
+- **Audiolibro multivoz** 🎧: convierte una novela en un audiolibro donde la narración y cada personaje pueden tener **su propia voz**. Relanzar tras una corrección solo re-sintetiza lo cambiado. Botón 🎧 en la pestaña Escritura.
+- **Briefing a la carta**: marca lo que contiene TU boletín matinal (clima, citas, horas de salida, tareas, compras, correos, infraestructura, alertas) — cada miembro del hogar tiene el suyo. Y los correos sin leer ya forman parte del briefing.
+- **Carpeta de conocimiento**: deja archivos de texto en una carpeta vigilada y Athena los aprende automáticamente (modificado = re-aprendido, borrado = olvidado). Las respuestas sacadas de la memoria ahora **citan sus fuentes**.
+- **Programador potenciado**: divide un gran trabajo en subtareas ejecutadas **en paralelo** en espacios aislados, y preparación de Pull Request (el push sigue siendo cosa tuya).
+- **Cockpit enriquecido**: salud de los proveedores de IA en directo, banner «Reanudar» para tareas interrumpidas por un reinicio, y registro de auditoría de seguridad.
+- **Ajustes en 7 idiomas**: todo el panel Comportamiento (93 ajustes y sus ayudas) está traducido — inglés, español, italiano, alemán, chino, japonés.
+
+---
+
 ## ✨ Novedades de la versión 0.33.0
 
 - **Nada se pierde al reiniciar**: las operaciones largas (revisar o traducir una novela entera, grandes tareas de los agentes) ahora **se reanudan donde quedaron** en vez de empezar de cero. La síntesis de voz también se guarda en caché: regenerar un audiolibro tras corregir un capítulo solo re-sintetiza lo que cambió.

@@ -1,5 +1,64 @@
 # Historique des Versions (Changelog)
 
+## [0.34.0] - 2026-07-03
+### Feat — Prise en main & mobile
+- **Assistant de premier lancement** : au premier démarrage (aucun LLM configuré), un wizard
+  en 3 étapes guide la connexion de l'IA (endpoint local OU clé fournisseur, avec **test réel**
+  avant sauvegarde), le mot de passe admin et la suite. Relançable via Réglages → Diagnostic.
+  Endpoints `/api/onboarding/*` (ouverts au 1er boot, admin ensuite).
+- **Notifications PUSH (PWA)** : approbations HITL et fins de tâches longues **sur le
+  téléphone sans Telegram**. Clés VAPID auto-générées, abonnement par appareil (Réglages →
+  Messageries), canal « push » dans core.notifications, purge des abonnements expirés.
+  ⚠️ Nouvelle dépendance : `pywebpush` (requirements.txt).
+
+### Feat — Atelier d'écriture : livre audio 🎧
+- **Livre audio MULTI-VOIX** (`document_to_audiobook`, bouton 🎧 onglet Écriture) :
+  narration/dialogues détectés (tirets cadratins, guillemets), voix par rôle ou **par
+  PERSONNAGE** (attribution des répliques par le modèle utilitaire + pool de voix stable
+  mémorisé par livre — réglage `AUDIOBOOK_VOICES`). Assemblage WAV en streaming (jamais le
+  roman en RAM), reprise par chapitre, et grâce au cache TTS relancer après une correction
+  ne re-synthétise que ce qui a changé. Override de voix de bout en bout dans voice/tts.py.
+
+### Feat — Codeur
+- **Sous-tâches PARALLÈLES en worktrees** (`parallel_code_tasks`) : 2-4 sous-tâches
+  indépendantes, chacune dans son worktree git isolé avec son agent Codeur verrouillé,
+  exécutées en parallèle ; rapport consolidé par branche.
+- **Préparation de PR** (`prepare_pull_request`) : branche + commit + description générée
+  (commits, fichiers touchés) — le push et la création de la PR restent des actions humaines.
+
+### Feat — Mémoire & connaissances
+- **Dossier de connaissances SURVEILLÉ** (`RAG_WATCH_DIR`) : tout fichier texte posé dedans
+  est appris automatiquement (dédup par hash ; modifié = ré-appris, supprimé = oublié).
+- **Citations de sources** : toute affirmation tirée de la mémoire RAG doit citer sa source
+  (« (source : roman.txt, partie 3) »).
+- **Distillation des expériences** : au-delà de 30 rapports, fusion en ≤ 12 leçons
+  consolidées (contradictions → le récent gagne ; échec LLM = rien n'est détruit).
+
+### Feat — Briefing quotidien
+- **Sections À LA CARTE** : cases à cocher PAR COMPTE (Réglages → Utilisateurs → « Mon
+  briefing ») — météo, rendez-vous, heures de départ, tâches, courses, mails,
+  infrastructure, Vigie. Une section décochée ne coûte plus rien (ni appel météo, ni IMAP).
+- **Mails non lus intégrés** au bulletin (si IMAP configuré) — le briefing devient un
+  vrai digest unifié du matin.
+
+### Feat — Observabilité & UI
+- **Cockpit → « 🛟 Santé des fournisseurs LLM »** : disjoncteurs ouverts, cooldowns,
+  dernière erreur — le scheduler proactif devient visible.
+- **Bandeau de reprise** au chargement : « N tâche(s) interrompue(s) par un redémarrage »
+  avec Reprendre/Ignorer (fix au passage : `/api/runs/interrupted` était masquée par la
+  route paramétrée `/api/runs/{id}`).
+- **Journal d'audit** (Réglages → Diagnostic, admin) : logins, échecs, blocages, throttles,
+  avec filtres par type et acteur/IP.
+
+### Feat — i18n
+- **Réglages traduits dans les 7 langues** : mécanisme de traduction du panneau Comportement
+  (clés `set.<VAR>`/`setsec.<id>`, repli FR propre) + dictionnaires COMPLETS anglais,
+  espagnol, italien, allemand, chinois, japonais (198 clés chacun, parité vérifiée).
+  La recherche des réglages matche le français ET la traduction.
+
+### CI
+- **Release GitHub automatique** au push d'un tag `v*` (notes extraites du CHANGELOG).
+
 ## [0.33.0] - 2026-07-02
 ### Sec — Durcissement complet (revue de sécurité soldée)
 - **CSP stricte** : fin de `'unsafe-inline'` pour `script-src` — la principale défense anti-XSS

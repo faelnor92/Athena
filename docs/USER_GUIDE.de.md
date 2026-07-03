@@ -6,6 +6,19 @@ Willkommen! Wenn Sie dieses Handbuch lesen, haben Sie soeben **Athena** installi
 
 ---
 
+## ✨ Neu in Version 0.34.0
+
+- **Ersteinrichtungs-Assistent**: Beim ersten Start führt dich Athena in 3 Schritten — KI verbinden (mit echtem Verbindungstest), Zugang absichern, Weiteres entdecken. Neu startbar über Einstellungen → Diagnose.
+- **Benachrichtigungen auf dem Handy**: Genehmigungsanfragen und das Ende langer Aufgaben kommen als Push-Benachrichtigung (ohne Telegram) — Einstellungen → Messaging → „Auf diesem Gerät aktivieren“.
+- **Mehrstimmiges Hörbuch** 🎧: Verwandle einen Roman in ein Hörbuch, in dem Erzählung und jede Figur **ihre eigene Stimme** haben können. Ein Neustart nach einer Korrektur synthetisiert nur das Geänderte neu. 🎧-Knopf im Schreiben-Tab.
+- **Briefing à la carte**: Hake an, was DEIN Morgenbulletin enthält (Wetter, Termine, Abfahrtszeiten, Aufgaben, Einkäufe, Mails, Infrastruktur, Alarme) — jedes Haushaltsmitglied hat sein eigenes. Ungelesene Mails sind jetzt Teil des Briefings.
+- **Wissensordner**: Lege Textdateien in einen überwachten Ordner und Athena lernt sie automatisch (geändert = neu gelernt, gelöscht = vergessen). Antworten aus dem Gedächtnis **nennen jetzt ihre Quellen**.
+- **Stärkerer Coder**: Zerlege ein großes Vorhaben in Teilaufgaben, die **parallel** in isolierten Arbeitsbereichen laufen, plus Pull-Request-Vorbereitung (das Pushen bleibt dein Schritt).
+- **Reicheres Cockpit**: Live-Gesundheit der KI-Anbieter, ein „Fortsetzen“-Banner für durch Neustart unterbrochene Aufgaben und ein Sicherheits-Auditprotokoll.
+- **Einstellungen in 7 Sprachen**: Das gesamte Verhalten-Panel (93 Einstellungen samt Hilfen) ist übersetzt — Englisch, Spanisch, Italienisch, Deutsch, Chinesisch, Japanisch.
+
+---
+
 ## ✨ Neu in Version 0.33.0
 
 - **Beim Neustart geht nichts verloren**: Lange Vorgänge (Überarbeitung oder Übersetzung eines ganzen Romans, große Agenten-Läufe) **setzen dort fort, wo sie unterbrochen wurden**, statt von vorn zu beginnen. Auch die Sprachsynthese wird gecacht: Ein Hörbuch nach der Korrektur eines Kapitels neu zu erzeugen, synthetisiert nur das Geänderte neu.
