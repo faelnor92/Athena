@@ -1,159 +1,139 @@
-# 🎛️ Athena — Selbst-gehostetes Multi-Agenten-Framework
+# 🎛️ Athena — Selbstgehosteter Multi-Agenten-Assistent
 
-![Version](https://img.shields.io/badge/version-0.24.4-blue.svg)
-![Architecture](https://img.shields.io/badge/architecture-Multi--Tenant-success.svg)
+![Release](https://img.shields.io/github/v/release/faelnor92/Athena?label=version&color=blue)
+![CI](https://img.shields.io/github/actions/workflow/status/faelnor92/Athena/ci.yml?label=CI)
 ![License](https://img.shields.io/badge/license-Apache_2.0-blue.svg)
 
 **Sprachen:** [Français](README.fr.md) · [English](README.md) · [Español](README.es.md) · [Italiano](README.it.md) · Deutsch (diese Datei) · [中文](README.zh.md) · [日本語](README.ja.md)
 
+**Stichwörter:** `multi-agent`, `ai-orchestrator`, `self-hosted`, `low-resource-llm`, `home-assistant`, `audiobook`, `writing-assistant`, `mcp-server`, `computer-use`, `docker-sandbox`
+
 > [!WARNING]
-> **Aktive Entwicklung**: Dieses Framework befindet sich in aktiver Entwicklung. Es kann zu Fehlern (Bugs), experimentellen Funktionen und bahnbrechenden Änderungen kommen. Beiträge, Feedback und Fehlerberichte sind herzlich willkommen!
+> **Aktive Entwicklung**: Dieses Projekt entwickelt sich schnell. Rechne mit Bugs, experimentellen Funktionen und möglichen Breaking Changes. Beiträge, Feedback und Fehlerberichte sind sehr willkommen!
 
-Ein „ressourcenschonender", hochmodularer KI-Orchestrator, ausgelegt für den Betrieb auf leichten Servern oder bescheidenen GPUs. Zugänglich über **Web-UI**, **CLI**, **Telegram** und **lokale Sprache**.
+Athena ist ein selbstgehosteter KI-Assistent und Multi-Agenten-Orchestrator fürs Homelab: Er läuft auf bescheidener Hardware mit lokalen Modellen (oder kostenlosen Cloud-APIs) und bringt **alles in die Oberfläche** — vom Ersteinrichtungs-Assistenten bis zur letzten erweiterten Einstellung. Web-Dashboard mit isometrischem 3D-Büro, Sprachsatelliten (ESP32), Schreibstudio mit mehrstimmigen Hörbüchern, agentisches Coding mit automatischem Rollback, Home-Assistant- und MCP-Integrationen — plus echte Mehrbenutzer-Sicherheit (SSO, Verschlüsselung im Ruhezustand, Kontingente, Audit).
 
-📖 **[Lies das vollständige Benutzerhandbuch](docs/USER_GUIDE.md)**, um Athena Schritt für Schritt zu installieren, zu konfigurieren und zu nutzen.
+📖 **[Vollständigen Benutzerleitfaden lesen](docs/USER_GUIDE.de.md)** — in 7 Sprachen verfügbar — um Athena Schritt für Schritt zu installieren, zu konfigurieren und zu meistern.
 
 ## ✨ Hauptfunktionen
 
-### 🔐 Multi-Tenant Pro & Zusammenarbeit
-* **Sicherheit & SSO**: OIDC-/OAuth2-Authentifizierung für Unternehmen. Vom Administrator verwaltete Registrierung per Einladung.
-* **Verschlüsselung im Ruhezustand**: In der Datenbank (SQLite) gespeicherte Konversationen und Ausführungs-Traces werden im Ruhezustand mit Fernet (AES-128-CBC + HMAC-SHA256) verschlüsselt. Der Schlüssel bleibt unter deiner Kontrolle (`.env` oder externer Secret-Manager).
-* **Kostenkontrolle (Quoten)**: automatische Begrenzung der API-Ausgaben über tägliche Token-Quoten pro Nutzer.
-* **Erweiterte Sicherheit**: integrierter Anti-SSRF-Schutz (DNS-Rebinding) fürs Web-Browsing und automatische Maskierung von Geheimnissen in den Logs.
-* **Absolute Isolation**: Jeder Nutzer hat seinen eigenen Speicher (RAG, Core Memory), Kalender, Listen und sein API-Budget.
-* **Self-Service-LLM**: Jeder Nutzer kann die globalen Modelle mit eigenen API-Schlüsseln überschreiben (OpenAI, Anthropic, Gemini, Groq usw.).
-* **Geteilte Projekte**: kollaborative Workspaces mit feingranularen Rollen (Leser / Editor) und kollisionssicherer Dateisperre.
+### 🧠 Orchestrierung & LLM-Engine
+* **Multi-Modell**: OpenAI, Anthropic, Gemini, Ollama, Groq, Mistral, Qwen, jede OpenAI-kompatible lokale API.
+* **Anbieter-Gesundheits-Scheduler**: Ausgelastete oder ausgefallene Anbieter werden *vor* dem Aufruf beiseitegelegt, der Verkehr geht direkt an eine gesunde Reserve — deine Gratis-Kontingente wirken wie ein gemeinsamer Pool.
+* **Schwarm**: semantisches Routing zu spezialisierten Agenten (Handoffs), parallele Werkzeugaufrufe, Sub-Agenten, Agenten-Debatten, optionale starre Pipelines.
+* **Aufgaben-Isolation**: pro Lauf isolierter Zustand (ContextVars); parallele Anfragen stören sich nie.
 
-### 🧠 Orchestrierungs- & LLM-Engine
-* **Multi-Modell**: OpenAI, Anthropic, Gemini, Ollama, Groq, Mistral, Qwen, kompatible lokale APIs.
-* **Swarm**: automatisches Routing zwischen spezialisierten Agenten (Handoffs), nebenläufige Ausführung, Debatten zwischen Agenten.
-* **Starre Pipelines (optional)**: erzwingt eine strikte Fließband-Kette, in der Agenten ohne Abweichung nacheinander arbeiten.
-* **Modulare Architektur**: FastAPI-Backend, nach funktionalen Routern aufgeteilt, gestützt auf eine robuste, thread-sichere **SQLite**-Datenbank.
-* **Task-Isolation**: pro Ausführung isolierter Zustand (ContextVars). Parallele Anfragen stören sich nie.
+### 🛡️ Zuverlässigkeit & Fortsetzen
+* **Beim Neustart geht nichts verloren**: Lange Vorgänge (Roman-Überarbeitung/-Übersetzung, Agenten-Läufe) haben Checkpoints und **setzen dort fort, wo sie unterbrochen wurden**; ein Banner bietet die Fortsetzung beim Start an.
+* **Transaktionale Code-Änderungen**: automatischer Snapshot vor den Änderungen des Coders; bleiben die Tests rot, **Rollback** mit einem Griff (oder automatisch).
+* **Fähigkeiten auf Probe**: Selbst erzeugte Werkzeuge werden bei der Erstellung getestet und durchlaufen eine *Canary*-Phase — übernommen erst nach mehreren echten Erfolgen.
+* **Cockpit**: Anbieter-Gesundheit live, Lauf-Zeitleiste mit Ein-Klick-**Replay**, Token- & Kosten-Telemetrie pro Nutzer.
 
-### 🌐 Erweiterte Web-Oberfläche
-* **Virtuelles Büro (3D-isometrisch)**: Visualisierung des Schwarms, hervorgehobene aktive Agenten, Delegations-Animationen.
-* **Cockpit & Telemetrie**: Live-Verfolgung des Verbrauchs (Token, Kosten pro Nutzer), Ausführungen und Fehler.
-* **Observability**: vollständige Historie und Echtzeit-Log-Panel zur Prüfung von Tool-Aufrufen und System.
-* **Integriertes Mini-IDE**: **editierbarer** Datei-Explorer — Mehr-Tab-Bearbeitung (CodeMirror), Highlighting, Autovervollständigung, Speichern mit Strg+S (schreibgeschützt für Leser), größenveränderbares Panel und **Live-Reload**, wenn der Agent eine offene Datei ändert.
-* **Integrierte Tools**: Kalender, Listen, Terminal und Galerie generierter Medien.
-* **No-Code-Einstellungen**: vollständige Verwaltung des Verhaltens (Routinen, Speicher, Rollen) über klare Oberflächen.
+### 🔐 Mehrbenutzer & Sicherheit
+* **Authentifizierung**: Passwort + optionale 2FA (TOTP), **SSO (OIDC)** aus der UI konfigurierbar, Registrierung nur auf Einladung, gleitende Sitzungen mit harter Obergrenze.
+* **Verschlüsselung im Ruhezustand** (Fernet) für Gespräche und Traces; der Schlüssel bleibt unter deiner Kontrolle.
+* **Leitplanken**: strikte CSP (keine Inline-Skripte), Anti-SSRF (DNS-Rebinding), Geheimnis-Schwärzung in Logs, Anti-Brute-Force, Rate-Limits (API und LLM), RBAC pro Werkzeug, **Audit-Log in der UI**.
+* **Human-in-the-Loop**: Sensible Aktionen (Shell, Löschungen, Code-Schreibzugriffe) brauchen deine Freigabe — in der UI, auf Telegram oder als **Push-Benachrichtigung auf dem Handy**.
+* **Isolation pro Konto**: Gedächtnis, Kalender, Listen, Briefing, Budget und LLM-Schlüssel sind pro Nutzer; geteilte Projekte mit Leser/Editor-Rollen.
 
-### 🧰 Tools & Erweiterbarkeit (Skills)
-* **MCP-Server (Model Context Protocol)**: externe Server ohne Programmierung anbinden. Der Home-Assistant-MCP-Connector ist lokal mitgeliefert für maximale Sicherheit.
-* **Computer Use (RPA 2.0)**: Steuerung eines interaktiven Headless-Browsers, optimiert für LLMs.
-* **Git- & Code-Navigation**: Verständnis deiner Repos (Logs, Branches, Bearbeitung), Bash-/Python-Ausführung über Docker-Sandbox.
-* **Skill-Erstellung zur Laufzeit**: Die KI kann *eigene Tools programmieren* und dauerhaft speichern, um ihre Fähigkeiten zu erweitern!
-* **SSH-Administration**: Verwalte deine Remote-Server per SSH-Befehlen.
-* **Kreativität & Web**: tiefe Websuche, Bild-/Videogenerierung (Fal, Replicate), Scraping.
-* **Medien & Meetings**: Zusammenfassen und Transkribieren von Audiodateien oder ganzen Meetings.
+### 🌐 Web-UI (PWA, 7 Sprachen)
+* **Ersteinrichtungs-Assistent**: KI verbinden (mit echtem Verbindungstest), Zugang absichern, fertig.
+* **Virtuelles Büro (isometrisch 3D)**: Schwarm, aktive Agenten und Delegations-Animationen visualisieren.
+* **Alles in der UI konfigurierbar**: ~150 Einstellungen mit Live-Suche, Neustart-Badges, Expertenmodus für den Rest — kein manuelles `.env`-Editieren mehr. Oberfläche und Einstellungen in 7 Sprachen übersetzt.
+* **Eingebaute Mini-IDE** (Multi-Tab, Live-Reload) + abdockbares IDE-Fenster für den Zweitbildschirm; Kalender, Listen, Terminal, Mediengalerie.
+* **Push-Benachrichtigungen (PWA)**: Freigaben und das Ende langer Aufgaben auf dem Handy, ohne Telegram.
+
+### ✍️ Schreibstudio & Hörbuch
+* **Roman-Werkstatt**: kapitelweise **Überarbeitung** (nachverfolgte Änderungen), **literarische Übersetzung**, narrative **Kohärenz**-Prüfung, Wiederholungs-Erkennung — als Hintergrund-Jobs mit Fortschritt und Fortsetzung.
+* **Mehrstimmiges Hörbuch** 🎧: Erzählung und Dialoge werden erkannt; jede **Figur kann ihre eigene Stimme** bekommen (stabile Zuordnung pro Buch). Ein Neustart nach einer Korrektur synthetisiert nur das Geänderte neu (TTS-Cache pro Segment).
+* **OnlyOffice-Integration** zum Bearbeiten deiner .docx im Browser.
+
+### 🧰 Werkzeuge & Erweiterbarkeit
+* **MCP-Server**: externe Werkzeuge ohne Programmierung anschließen (Home-Assistant-Konnektor enthalten).
+* **Agentisches Coding**: Git-Werkzeuge, Code-Navigation, Docker-Sandbox-Ausführung, Diagnose-Feedback-Schleife, **parallele Teilaufgaben in isolierten Git-Worktrees** und **Pull-Request-Vorbereitung** (das Pushen bleibt menschlich).
+* **Fähigkeiten on-the-fly**: Die KI kann eigene Werkzeuge programmieren — validiert, selbstgetestet und auf Probe vor der Übernahme.
+* **Computer Use**: LLM-optimierter Headless-Browser; **SSH-Multi-Host**-Administration; tiefe Web-Recherche; Bild-/Videogenerierung; Meeting-Transkription.
 
 ### 🎨 AthenaDesign Studio
-* **KI-Design-Studio**: Beschreibe, was du willst, und Athena erzeugt und **zeigt live** **HTML/CSS/JS**-Oberflächen, **React/JSX**-Komponenten, **Mermaid**-Diagramme und führt **Python** aus (PowerPoint-Präsentationen, Matplotlib/Plotly-Grafiken) in einer isolierten **Docker-Sandbox**.
-* **Design System**: wende deine Marke an (Farben, Typografie) — manuell, durch Extraktion aus CSS oder per **Import von der URL einer Website**.
-* **Importe & Vision**: hänge Bilder/Dokumente (PDF) an oder erfasse eine Webseite als Referenz; automatisches Vision-Routing (multimodales Modell falls verfügbar, sonst sauberer Fallback).
-* **Iteration**: Vorschau annotieren, **WYSIWYG-Schieberegler** (Farbe/Radius/Schrift), Versionen, **Auto-Korrektur** fehlerhafter Skripte, Export nach **PDF/PPTX/HTML** und **Teilen per Link** (schreibgeschützt, sandboxed).
-* **Vereinheitlichte Projekte**: Ein Athena-Projekt enthält sowohl **Code** als auch **Design**.
+* Beschreibe, was du willst; Athena generiert und zeigt **live Vorschauen** von HTML/CSS/JS, React, Mermaid-Diagrammen und führt Python (PPTX, Diagramme) in einer Docker-Sandbox aus.
+* Design-System (Marke aus CSS oder URL importieren), Anmerkungen, WYSIWYG-Regler, Versionen, Auto-Korrektur, PDF/PPTX/HTML-Export und Nur-Lese-Freigabelinks.
 
-### 🔌 Plugins & Auto-Korrektur
-* **Plugins-Tab**: aktiviere First-Class-Erweiterungen zusätzlich zu MCP-Servern und Skills.
-* **Claude-Code-Plugin**: delegiere aufwendiges Coding an den **Claude-Code**-Agenten (CLI), beschränkt auf das aktive Projekt; wird dem Coder bei Aktivierung automatisch zugewiesen.
-* **Auto-Korrektur (Self-Healing)**: sowohl das Design (Python) als auch der **Coder** (Code-Test-Fix: `pytest`/`npm test`) korrigieren ihre Fehler automatisch in einer begrenzten Schleife.
+### 🏠 Smart Home & Automatisierungen
+* Native **Home-Assistant**-Integration (Zustände, Aktionen) + **räumliches Bewusstsein** auf Zimmerebene (Follow-me).
+* **Proaktive Routinen**: Planung pro Nutzer, Gewohnheits-Erkennung („du fragst jeden Morgen nach dem Wetter → Routine?“), Webhook-Trigger, tiefe **n8n**-Integration.
+* **Tägliches Briefing *à la carte***: Jedes Haushaltsmitglied hakt an, was sein Morgenbulletin enthält — Wetter, Termine mit **verkehrsabhängigen Abfahrtszeiten**, Aufgaben, Einkäufe, ungelesene Mails, Infrastruktur, Alarme.
+* **Benachrichtigungen**: Telegram, Discord, Slack, E-Mail, Webhooks, Web Push.
 
-### 🏠 Hausautomation & Automatisierungen
-* **Native Hausautomation (Home Assistant)**: Zustand lesen und Aktionen ausführen (Licht, Rollläden, Sensoren) — sofort.
-* **Räumliches Bewusstsein**: weiß, in welchem Raum du bist, um Aktionen auf deine physische Umgebung zu richten.
-* **Proaktive Routinen & Workflows**: pro Nutzer isolierte CRON-Planung, Webhook-Trigger, tiefe **n8n**-Integrationen.
-* **Kalender & Listen**: bidirektionale Synchronisation mit Google Calendar, iCal und CalDAV. Todos und Einkaufslisten verwalten.
-* **Aktive Benachrichtigungen**: autonome Hinweise von Athena an Telegram, Discord, Slack, E-Mail und Webhooks.
-
-### 💾 Speicher & Lernen
-* **RAG-Vektordatenbank**: automatische semantische Indizierung von Dokumenten via ChromaDB.
-* **Knowledge Graph & Core Memory**: Speichern dauerhafter Fakten und Modellierung von Beziehungen als Graphen.
-* **Selbstverbesserung**: persistentes Erfahrungs-Feedback nach komplexen Aufgaben zur Verfeinerung des künftigen Verhaltens.
-* **Backup & Restore**: vollständiges Sichern/Wiederherstellen des Zustands (Konversationen, RAG, Routinen, Konfigurationen).
+### 💾 Gedächtnis & Lernen
+* **RAG mit Quellenangaben**: semantische Indexierung (ChromaDB); Antworten aus dem Gedächtnis **nennen ihre Quellen**.
+* **Überwachter Wissensordner**: Textdateien hineinlegen, Athena lernt sie automatisch (geändert = neu gelernt, gelöscht = vergessen).
+* **Wissensgraph mit Hygiene**: dauerhafte Fakten mit Re-Bestätigung, Widerspruchsauflösung (das Jüngste gewinnt) und zeitlichem Verblassen — das Gedächtnis bleibt über Jahre sauber.
+* **Erfahrungs-Destillation**: Berichte vergangener Aufgaben werden periodisch zu einer kurzen Liste umsetzbarer Lehren verschmolzen.
+* **Backup & Wiederherstellung**: der gesamte Zustand in einem Archiv.
 
 ### 🎙️ Sprachassistent (STT/TTS)
-* **100% lokal & flüssig**: sehr schnelle Sprachsynthese via **Kokoro TTS** (lokale Docker-API) und Transkription via optimiertem **Whisper STT**.
-* **Wake-Word-Erkennung**: openWakeWord mit „Barge-in"-Unterstützung (Unterbrechen der KI-Sprache).
-* **ESP32-S3-Satelliten**: direkte Anbindung von ESPHome-Sprachsatelliten an das Framework (S2S), ohne Umweg über Home Assistant.
+* **100 % lokal**: schnelles TTS (Kokoro oder jede HTTP-Engine, mit **emotionaler Stimme**), optimiertes Whisper-STT, Wake Word mit Barge-in.
+* **ESP32-S3-Satelliten**: ESPHome-Sprachsatelliten verbinden sich direkt (ohne Home Assistant), mit YAML-Generator (LEDs, Wake Word) in der UI.
 
 ## 🚀 Schnellinstallation (1 Zeile)
 
-> [!NOTE]
-> *Wenn dieses Repository privat ist, brauchst du Zugriffsrechte (Token oder SSH-Schlüssel), damit diese Befehle funktionieren — oder du klonst es manuell.*
-
-**Linux / macOS**: Kopiere diesen Befehl in dein Terminal:
+**Linux / macOS**:
 ```bash
 curl -sSL https://raw.githubusercontent.com/faelnor92/Athena/main/install.sh | bash
 ```
 
-**Windows**: Führe diesen Befehl in PowerShell aus:
+**Windows** (PowerShell):
 ```powershell
 iwr -useb https://raw.githubusercontent.com/faelnor92/Athena/main/install.ps1 | iex
 ```
 
 * **Docker-Compose-Alternative**: `docker compose up -d --build`
 
-**Start**: `athena start` oder `python3 server.py`. Erreichbar unter 👉 **http://localhost:8000/**.
+**Start**: `athena start` oder `python3 server.py`, dann öffne 👉 **http://localhost:8000/** — der Ersteinrichtungs-Assistent übernimmt.
 
 ### ⚙️ Multi-Worker-Deployment (Skalierung)
-Der gemeinsame veränderliche Zustand (Konten & Quoten, Auth-Sitzungen, Routinen, Einladungen, geteilte Projekte, Konfig pro Nutzer) liegt in einer gemeinsamen SQLite-DB im WAL-Modus (`athena_state.sqlite3`) mit atomaren Updates — also **konsistent über mehrere Worker**:
+
+<details>
+<summary><b>Skalierungs-Details ausklappen</b></summary>
+
+Gemeinsam genutzter veränderlicher Zustand (Konten & Kontingente, Sitzungen, Routinen, Einladungen, geteilte Projekte, Konfiguration pro Nutzer) liegt in einer gemeinsamen SQLite-Datenbank im WAL-Modus (`athena_state.sqlite3`) mit atomaren Updates — also **konsistent über mehrere Worker**:
 ```bash
 uvicorn server:app --host 0.0.0.0 --port 8000 --workers 4
 ```
 > [!NOTE]
-> **RAG im Multi-Worker.** Im Single-Process ist der Vektorspeicher eingebettet (lokales ChromaDB). Für Multi-Worker setze **`CHROMA_SERVER_HOST`** (+ `CHROMA_SERVER_PORT`): alle Worker sprechen denselben ChromaDB-Server an. Das mitgelieferte `docker-compose.yml` enthält bereits den `chroma`-Dienst. Der restliche Zustand ist nativ multi-worker-sicher.
+> **RAG im Multi-Worker-Modus.** Im Einzelprozess ist der Vektorspeicher eingebettet (lokales ChromaDB). Für Multi-Worker setze **`CHROMA_SERVER_HOST`** (+ `CHROMA_SERVER_PORT`): Alle Worker sprechen dann mit demselben ChromaDB-Server (sichere parallele Schreibzugriffe). Die mitgelieferte `docker-compose.yml` enthält diesen `chroma`-Dienst samt Verkabelung bereits. Der restliche Zustand ist nativ multi-worker-sicher.
 
-### 🔒 Sicherheit in der Produktion
-- **TLS verpflichtend**: betreibe Athena hinter einem HTTPS-Reverse-Proxy (Caddy, Nginx, Traefik). Der Server sendet automatisch **HSTS**, wenn HTTPS erkannt wird (`X-Forwarded-Proto: https`).
-- **Verschlüsselungsschlüssel außerhalb von `.env`**: gegen Disk-/Backup-Diebstahl injiziere `DB_ENCRYPTION_KEY` über Umgebungsvariable / Secret-Manager.
-- **Sicherheits-Header** (CSP, X-Frame-Options, nosniff, Referrer/Permissions-Policy) standardmäßig aktiv — `SECURITY_HEADERS=false` zum Deaktivieren, `CONTENT_SECURITY_POLICY` zum Anpassen.
-- **Schutzmaßnahmen**: Anti-Brute-Force-Throttle (`LOGIN_MAX_FAILS`/`LOGIN_WINDOW_SECONDS`), Rate Limiting (`RATE_LIMIT_PER_MIN`, Standard 300/IP/min), Passwort-Policy (`MIN_PASSWORD_LENGTH`, Standard 8), **Audit-Log** (`GET /api/audit`, Admin) und **Admin-Freigabe** von Automatisierungen, die „user"-Konten erstellen.
-- **Pro-Tool-RBAC**: `ADMIN_ONLY_TOOLS="execute_bash_command,run_ssh_command,..."` beschränkt Code-/Befehlsausführung auf Admins.
-- **Container**: das Image läuft als **Non-Root**-Nutzer mit `HEALTHCHECK`. Installations-Audit: `bash scripts/security_scan.sh`.
+</details>
 
-### 📡 LLM-Observability (optional — OpenInference / Phoenix)
-Zusätzlich zum integrierten Cockpit kann Athena **standardisierte LLM-Traces** (OpenInference / OpenTelemetry) an **Phoenix** (Arize) exportieren. Aktivierung:
-```bash
-pip install -r requirements-observability.txt
-docker compose --profile observability up -d         # Phoenix (UI: http://localhost:6006)
-```
-dann in `.env`: `OPENINFERENCE_ENABLED=true` und `OTEL_EXPORTER_OTLP_ENDPOINT=http://phoenix:6006/v1/traces`. Standardmäßig deaktiviert.
-
----
-
-## 🛡️ Vergleich: Athena vs. der Markt
+### 🔒 Produktions-Sicherheit
 
 <details>
-<summary><b>Klicken Sie hier, um die Vergleichstabelle anzuzeigen (Athena vs. CrewAI, AutoGen, OpenClaw, Hermes)</b></summary>
+<summary><b>Sicherheits-Details & Leitplanken für die Produktion ausklappen</b></summary>
 
-> [!NOTE]
-> **Methodik.** Vergleichbares vergleichen: **Athena**, **Hermes** und **OpenClaw** sind *gehostete Apps/Assistenten*; **CrewAI** und **AutoGen** sind *Orchestrierungs-Bibliotheken*, die man in eigenen Code integriert (daher „N/V"). Athenas Differenzierung ist nicht „eine UI haben", sondern **Multi-Tenancy + Sicherheit auf Enterprise-Niveau + agentisches Coding + Observability** in einem einzigen selbst-gehosteten Produkt.
+- **TLS erforderlich**: Setze Athena hinter einen HTTPS-Reverse-Proxy (Caddy, Nginx, Traefik). Der Server sendet automatisch **HSTS**, wenn er HTTPS erkennt (`X-Forwarded-Proto: https`).
+- **Verschlüsselungsschlüssel außerhalb der `.env`**: Um Disk-/Backup-Diebstahl zu widerstehen, injiziere `DB_ENCRYPTION_KEY` per Umgebungsvariable / Secret-Manager, statt ihn in der `.env` neben den Datenbanken zu lassen.
+- **Sicherheits-Header** standardmäßig aktiv, inklusive **strikter CSP** (keine Inline-Skripte) — `SECURITY_HEADERS=false` zum Deaktivieren, `CONTENT_SECURITY_POLICY` zum Anpassen.
+- **Leitplanken**: Anti-Brute-Force (`LOGIN_MAX_FAILS`/`LOGIN_WINDOW_SECONDS`), Rate-Limiting (`RATE_LIMIT_PER_MIN` pro IP + `LLM_RATE_LIMIT_PER_MIN` pro Konto), gleitende Sitzungen mit absoluter Obergrenze (`SESSION_ABSOLUTE_HOURS`), Passwort-Richtlinie, **Audit-Log** (Einstellungen → Diagnose) und **Admin-Freigabe** von Automatisierungen, die „user“-Konten erstellen.
+- **RBAC pro Werkzeug**: `ADMIN_ONLY_TOOLS="execute_bash_command,run_ssh_command,..."` beschränkt Code-/Befehlsausführung auf Admins.
+- **Lieferkette**: Dependabot-Alarme, CodeQL-Analyse, blockierendes pip-audit (behebbare CVEs) und Trivy-Image-Scan in der CI; siehe [SECURITY.md](SECURITY.md) zum Melden von Schwachstellen.
+- **Container**: Das Image läuft als **Non-Root**-Nutzer mit `HEALTHCHECK`. Installations-Audit: `bash scripts/security_scan.sh`.
 
-| Kategorie | Kriterium | 🦉 Athena | Hermes Agent | OpenClaw | CrewAI | AutoGen |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Oberfläche & UX** | **Grafische Oberfläche** | **Vollständiges Web-Dashboard (3D-isometrisch, Knotengraph, integriertes Terminal)** | Nein | Companion-Apps + Live Canvas | Nein (separates CrewAI Studio) | Basic (AutoGen Studio) |
-| | **Interaktionskanäle** | Web, Terminal-UI, Telegram, Discord, Slack, Sprache | CLI, Telegram, Slack, Discord | **15+ Kanäle** | Python-Code | CLI / Code |
-| | **IDE-/Lokal-Dev-Integration** | Web-Code-Konsole + Sandbox | Nein | Ja (lokaler Assistent) | In eigenen Code integriert | In eigenen Code integriert |
-| **Orchestrierung** | **Multi-Agenten-Modell** | **Swarm mit automatischem semantischem Routing** | Parallele isolierte Sub-Agenten | Multi-Agenten-Routing | Sequenziell / Hierarchisch | Debatten / Group Chat |
-| | **Gruppen-Topologien** | Organische Debatten und Handoffs | Isolierte Handoffs | Routing pro Kanal/Agent | Sequenzieller/hierarchischer Prozess | **Fortgeschrittener Group Chat** |
-| | **Starre Pipelines** | Ja (optionales Fließband) | Organisch | — | **Nativ** | Linear oder organisch |
-| | **Persistenz (Speicher)** | **Vektor-DB + verschlüsselte sitzungsübergreifende Historie** | Ja (SQLite + FTS5) | Ja (persistente Sitzungen) | Ja (Kurz-/Langzeit) | Begrenzt |
-| | **Lernen (Closed-Loop)** | **Auto-generierte Skills + Erfahrungs-RAG** | Ja | Erweiterbare Tools | Nein | Nein |
-| | **Tools & MCP** | **Nativ + MCP + Home Assistant** | Ja (MCP) | Ja (Browser, Canvas, Cron, MCP) | Ja (crewai-tools + MCP) | Ja (Function Calling) |
-| **Globale Sicherheit** | **Authentifizierung** | **Passwort, Tokens, SSO (OIDC)** | Nein (lokal) | Basic (lokal) | N/V | N/V |
-| | **Zugriffskontrolle (RBAC)** | **Ja (Rollen Leser/Editor)** | Nein | Nein | N/V | N/V |
-| | **Quoten / Kosten pro Nutzer** | **Ja (Token-Quote/Tag + Alerts)** | Nein | Nein | N/V | N/V |
-| **Ausführung & Netzwerk** | **Ausführungs-Sandbox** | **Kurzlebiger Docker-Container (begrenzte Ressourcen)** | Variiert | Host | Via Code-Interpreter | **Ja (Docker)** |
-| | **Anti-SSRF-Schutz** | **Ja (DNS-Rebinding, internes Netz/Metadaten geblockt)** | Nein | Nein | N/V | N/V |
-| **Datenschutz** | **Geheimnis-Maskierung (Logs)** | **Ja** | Nein | Teilweise | N/V | N/V |
-| | **Verschlüsselung im Ruhezustand** | **Ja (Fernet/AES-128)** | Nein | Vom Speicher abhängig | N/V | N/V |
-| | **Multi-Tenant-Isolation** | **Ja (Speicher/Kalender/Budget pro Nutzer)** | Nein | Pro Workspace | N/V | N/V |
-| | **Menschliche Freigabe (HITL)** | **Ja (sensible Aktionen in der UI abgefangen)** | Ja (via Chat) | Basic | Selbst bauen | Selbst bauen |
+</details>
+
+### 📡 LLM-Observability (optional — OpenInference / Phoenix)
+
+<details>
+<summary><b>Observability-Einrichtungsdetails ausklappen</b></summary>
+
+Zusätzlich zum eingebauten Cockpit (getrackte Läufe, Nutzung, Audit) kann Athena **standardisierte LLM-Traces** (OpenInference / OpenTelemetry) an **Phoenix** (Arize) exportieren, einen selbst hostbaren Trace-Viewer mit Auswertungen. Aktivierung:
+```bash
+pip install -r requirements-observability.txt        # optionale Pakete
+docker compose --profile observability up -d         # startet Phoenix (UI: http://localhost:6006)
+```
+dann in der `.env`: `OPENINFERENCE_ENABLED=true` und `OTEL_EXPORTER_OTLP_ENDPOINT=http://phoenix:6006/v1/traces`. Standardmäßig deaktiviert, ohne Auswirkung.
 
 </details>
 
 ## 📄 Lizenz
 
-Vertrieben unter der **Apache 2.0**-Lizenz — siehe [LICENSE](LICENSE). Freie Nutzung, Änderung und Weiterverbreitung.
+Verteilt unter der **Apache-2.0**-Lizenz — siehe [LICENSE](LICENSE). Frei zu nutzen, zu ändern und weiterzugeben.
