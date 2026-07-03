@@ -44,6 +44,12 @@ def configured_channels() -> list:
         chans.append("telegram")
     if os.getenv("SMTP_HOST", "").strip() and _csv_user("NOTIFY_EMAIL_TO"):
         chans.append("email")
+    try:
+        from core import webpush
+        if webpush.available() and webpush.subscriber_count() > 0:
+            chans.append("push")
+    except Exception:
+        pass
     return chans
 
 
@@ -107,6 +113,15 @@ def notify(message: str, title: str = None, channel: str = None) -> list:
             sent.append("webhook")
         except Exception as e:
             print(f"[notif webhook] {e}")
+
+    # Push PWA (Web Push) : appareils abonnés depuis Réglages → Messageries.
+    if _wanted("push"):
+        try:
+            from core import webpush
+            if webpush.available() and webpush.send_push(title or "Athena", message) > 0:
+                sent.append("push")
+        except Exception as e:
+            print(f"[notif push] {e}")
 
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_ids = _csv_user("TELEGRAM_CHAT_ID")

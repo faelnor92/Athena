@@ -7153,6 +7153,67 @@ async function resumeActiveRun() {
     }
 }
 
+// ── Notifications PUSH (Web Push / PWA) ─────────────────────────────────────
+// Abonne CET appareil ; le serveur pousse ensuite HITL + fins de runs (canal
+// « push » de core.notifications). Contexte sécurisé requis (HTTPS/localhost).
+function _pushB64ToU8(b64) {
+    const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+
+function _pushSetStatus(msg, ok) {
+    const el = document.getElementById("push-status");
+    if (el) { el.textContent = msg; el.style.color = ok === false ? "#ff5b89" : ok ? "#50fa7b" : ""; }
+}
+
+const _btnPushEnable = document.getElementById("btn-push-enable");
+if (_btnPushEnable) _btnPushEnable.addEventListener("click", async () => {
+    try {
+        if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+            return _pushSetStatus("❌ Push non supporté par ce navigateur (ou pas de HTTPS).", false);
+        }
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") return _pushSetStatus("❌ Permission refusée.", false);
+        const reg = await navigator.serviceWorker.ready;
+        const kr = await apiFetch("/api/push/vapid-public");
+        if (!kr.ok) return _pushSetStatus("❌ " + ((await kr.json().catch(() => ({}))).detail || kr.status), false);
+        const { key } = await kr.json();
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: _pushB64ToU8(key) });
+        const r = await apiFetch("/api/push/subscribe", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ subscription: sub.toJSON() }),
+        });
+        const d = await r.json().catch(() => ({}));
+        _pushSetStatus(r.ok ? `✅ Appareil abonné (${d.devices} appareil(s) sur ce compte).` : "❌ " + (d.detail || r.status), r.ok);
+    } catch (e) { _pushSetStatus("❌ " + e, false); }
+});
+
+const _btnPushTest = document.getElementById("btn-push-test");
+if (_btnPushTest) _btnPushTest.addEventListener("click", async () => {
+    _pushSetStatus("⏳ envoi…");
+    try {
+        const r = await apiFetch("/api/push/test", { method: "POST" });
+        const d = await r.json().catch(() => ({}));
+        _pushSetStatus(r.ok ? "✅ Envoyée — regarde tes notifications." : "❌ " + (d.detail || r.status), r.ok);
+    } catch (e) { _pushSetStatus("❌ " + e, false); }
+});
+
+const _btnPushDisable = document.getElementById("btn-push-disable");
+if (_btnPushDisable) _btnPushDisable.addEventListener("click", async () => {
+    try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (!sub) return _pushSetStatus("Cet appareil n'était pas abonné.");
+        await apiFetch("/api/push/unsubscribe", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ endpoint: sub.endpoint }),
+        });
+        await sub.unsubscribe();
+        _pushSetStatus("✅ Désabonné.");
+    } catch (e) { _pushSetStatus("❌ " + e, false); }
+});
+
 // ── Assistant de PREMIER LANCEMENT (onboarding) ─────────────────────────────
 // Affiché quand aucun LLM n'est configuré : connecter une IA (avec test réel),
 // sécuriser l'accès, pointer vers la suite. Relançable depuis Réglages → Diagnostic.

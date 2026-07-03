@@ -204,6 +204,8 @@ from routers import config_agents as _config_agents_router
 app.include_router(_config_agents_router.router)
 from routers import onboarding as _onboarding_router
 app.include_router(_onboarding_router.router)
+from routers import push as _push_router
+app.include_router(_push_router.router)
 from routers import config_skills as _config_skills_router
 app.include_router(_config_skills_router.router)
 from routers import config_voice as _config_voice_router

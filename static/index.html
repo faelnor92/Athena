@@ -1327,6 +1327,15 @@
                     <p class="section-desc">Canaux par lesquels ton assistant peut t'envoyer un résultat ou une alerte (ex: « envoie-moi ça par mail »). Séparés des clés API des modèles LLM.</p>
                     <div id="messaging-status" style="margin: 8px 0; font-size: 0.8rem;"></div>
 
+                    <h5 style="color: var(--accent-cyan); margin: 12px 0 4px;">📲 Notifications push (cet appareil)</h5>
+                    <p class="section-desc">Reçois les <strong>demandes d'approbation</strong> et les <strong>fins de tâches longues</strong> directement sur ce téléphone/PC (sans Telegram). Nécessite HTTPS (ou localhost) ; installe Athena en PWA sur mobile pour un rendu natif.</p>
+                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                        <button type="button" id="btn-push-enable" class="btn btn-primary" style="padding: 7px 14px;">🔔 Activer sur cet appareil</button>
+                        <button type="button" id="btn-push-test" class="btn btn-secondary" style="padding: 7px 12px;">Tester</button>
+                        <button type="button" id="btn-push-disable" class="btn" style="padding: 7px 10px; opacity: .7;">Désactiver</button>
+                        <span id="push-status" style="font-size: 0.8rem;"></span>
+                    </div>
+
                     <h5 style="color: var(--accent-cyan); margin: 12px 0 4px;">💬 Discord / Slack / Webhook</h5>
                     <div class="form-group"><label>Discord — URL de webhook</label><input type="text" id="msg-discord" placeholder="https://discord.com/api/webhooks/..."></div>
                     <div class="form-group"><label>Slack — URL de webhook</label><input type="text" id="msg-slack" placeholder="https://hooks.slack.com/services/..."></div>
@@ -2101,7 +2110,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/anyword-hint.min.js"></script>
 
     <script src="i18n.js?v=20260608_lang2"></script>
-    <script src="app.js?v=20260703_onb1"></script>
+    <script src="app.js?v=20260703_push1"></script>
     <!-- Open Space 2.0 : doit venir APRÈS app.js (redéfinit window.rebuildOfficeFloor) -->
     <script src="office.js?v=20260609_os9"></script>
     <!-- Câblage des interactions (CSP stricte : plus d'attributs onclick inline).
