@@ -202,6 +202,8 @@ from core.state import swarm, _orch_name, _app_name, _orch_agent, ConversationMa
 
 from routers import config_agents as _config_agents_router
 app.include_router(_config_agents_router.router)
+from routers import onboarding as _onboarding_router
+app.include_router(_onboarding_router.router)
 from routers import config_skills as _config_skills_router
 app.include_router(_config_skills_router.router)
 from routers import config_voice as _config_voice_router

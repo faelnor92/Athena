@@ -125,6 +125,8 @@ _ADMIN_EXACT = {
     ("GET", "/api/backup"), ("POST", "/api/backup/restore"),
     # NB: /api/config/agenda* n'est PLUS admin-only : la config agenda est désormais
     # PAR UTILISATEUR (chacun ne touche que la sienne via user_config). Cf. config_agenda.py.
+    # Onboarding : ouvert au 1er boot (aucune auth) ; dès qu'une auth existe → admin.
+    ("POST", "/api/onboarding/test-llm"), ("POST", "/api/onboarding/complete"),
     ("POST", "/api/telegram/pairing/approve"),
     ("POST", "/api/telegram/pairing/revoke"),
     ("POST", "/api/pricing"), ("POST", "/api/pricing/reset"),

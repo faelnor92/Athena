@@ -1188,6 +1188,7 @@
                     </div>
 
                     <button type="button" id="btn-doctor-run" class="btn btn-primary" style="margin-bottom: 10px;">▶ Lancer le diagnostic</button>
+                    <button type="button" id="btn-onboarding-relaunch" class="btn btn-secondary" style="margin: 0 0 10px 8px;">🚀 Relancer l'assistant de configuration</button>
                     <div id="doctor-results" style="display: flex; flex-direction: column; gap: 4px;"></div>
 
                     <h3 style="margin-top: 20px;">🔎 Recherche dans les sessions</h3>
@@ -1942,6 +1943,71 @@
     </div>
 
     <!-- Écran de Connexion Sécurisé (Overlay) - CONSERVÉ -->
+    <!-- ASSISTANT DE PREMIER LANCEMENT (onboarding) : affiché quand rien n'est configuré -->
+    <div id="onboarding-overlay" style="display: none; position: fixed; inset: 0; background: rgba(10,10,15,0.85); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); z-index: 9800; align-items: center; justify-content: center;">
+        <div class="glass" style="width: min(92vw, 560px); max-height: 90vh; overflow-y: auto; padding: 28px 26px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); display: flex; flex-direction: column; gap: 14px; box-shadow: 0 20px 40px rgba(0,0,0,0.5);">
+            <div style="text-align: center;">
+                <span style="font-size: 2.6rem;">🚀</span>
+                <h2 style="margin: 6px 0 2px;">Bienvenue !</h2>
+                <div id="onb-step-label" style="font-size: 0.8rem; opacity: 0.6;">Étape 1/3 — Connecte ton intelligence artificielle</div>
+            </div>
+
+            <!-- Étape 1 : LLM -->
+            <div id="onb-step-1" style="display: flex; flex-direction: column; gap: 10px;">
+                <p style="font-size: 0.84rem; opacity: 0.8; margin: 0;">Sans modèle de langage, rien ne répond. Branche ton serveur local (Ollama, vLLM, Open WebUI…) ou une clé cloud — puis <strong>teste</strong> avant de continuer.</p>
+                <div style="display: flex; gap: 8px;">
+                    <label style="flex:1; font-size: 0.82rem; display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="radio" name="onb-llm-mode" value="endpoint" checked> 🏠 Endpoint local / compatible OpenAI</label>
+                    <label style="flex:1; font-size: 0.82rem; display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="radio" name="onb-llm-mode" value="provider"> ☁️ Clé d'un fournisseur</label>
+                </div>
+                <div id="onb-mode-endpoint" style="display: flex; flex-direction: column; gap: 8px;">
+                    <div class="form-group" style="margin:0;"><label>URL de l'endpoint</label><input id="onb-api-base" type="text" placeholder="ex: http://192.168.1.50:11434/v1"></div>
+                    <div class="form-group" style="margin:0;"><label>Clé API <span style="opacity:.6;">(si requise)</span></label><input id="onb-api-key" type="password" placeholder="souvent vide en local"></div>
+                    <div class="form-group" style="margin:0;"><label>Nom du modèle</label><input id="onb-model" type="text" placeholder="ex: qwen3, llama3.1, mistral-small"></div>
+                </div>
+                <div id="onb-mode-provider" style="display: none; flex-direction: column; gap: 8px;">
+                    <div class="form-group" style="margin:0;"><label>Fournisseur</label>
+                        <select id="onb-provider">
+                            <option value="GROQ_API_KEY" data-model="groq/llama-3.3-70b-versatile">Groq (gratuit, rapide)</option>
+                            <option value="GEMINI_API_KEY" data-model="gemini/gemini-2.0-flash">Google Gemini</option>
+                            <option value="MISTRAL_API_KEY" data-model="mistral/mistral-small-latest">Mistral</option>
+                            <option value="OPENROUTER_API_KEY" data-model="openrouter/deepseek/deepseek-chat">OpenRouter</option>
+                            <option value="OPENAI_API_KEY" data-model="gpt-4o-mini">OpenAI</option>
+                            <option value="ANTHROPIC_API_KEY" data-model="claude-3-5-haiku-20241022">Anthropic</option>
+                        </select></div>
+                    <div class="form-group" style="margin:0;"><label>Clé API</label><input id="onb-provider-key" type="password" placeholder="colle ta clé ici"></div>
+                    <div class="form-group" style="margin:0;"><label>Modèle</label><input id="onb-provider-model" type="text" placeholder="rempli automatiquement, modifiable"></div>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button type="button" id="onb-test-llm" class="btn btn-secondary" style="padding: 8px 14px;">🔌 Tester la connexion</button>
+                    <span id="onb-test-status" style="font-size: 0.8rem;"></span>
+                </div>
+            </div>
+
+            <!-- Étape 2 : sécurité -->
+            <div id="onb-step-2" style="display: none; flex-direction: column; gap: 10px;">
+                <p style="font-size: 0.84rem; opacity: 0.8; margin: 0;">Protège l'accès : définis le <strong>mot de passe administrateur</strong>. Indispensable si Athena est visible depuis ton réseau (les comptes du foyer se créent ensuite dans Réglages → Utilisateurs).</p>
+                <div class="form-group" style="margin:0;"><label>Mot de passe administrateur</label><input id="onb-admin-pass" type="password" placeholder="min. 8 caractères"></div>
+                <div id="onb-step2-status" style="font-size: 0.8rem;"></div>
+            </div>
+
+            <!-- Étape 3 : et après -->
+            <div id="onb-step-3" style="display: none; flex-direction: column; gap: 8px; font-size: 0.85rem;">
+                <p style="margin: 0;">🎉 <strong>C'est prêt !</strong> Pour aller plus loin (tout est optionnel, dans ⚙️ Réglages) :</p>
+                <ul style="margin: 0; padding-left: 20px; opacity: 0.85; line-height: 1.6;">
+                    <li>🔊 <strong>Voix</strong> : serveur TTS et enceintes ESP32 → onglet Satellites</li>
+                    <li>🏠 <strong>Domotique</strong> : Home Assistant → onglet Clés API ; n8n → Comportement</li>
+                    <li>📅 <strong>Agenda &amp; mails</strong> : onglets Agenda et Messageries</li>
+                    <li>🧠 <strong>Mémoire</strong> : pose des fichiers dans un dossier surveillé → Comportement → Mémoire</li>
+                </ul>
+            </div>
+
+            <div style="display: flex; gap: 8px; justify-content: space-between; margin-top: 4px;">
+                <button type="button" id="onb-skip" class="btn" style="opacity: 0.6; font-size: 0.8rem;">Passer l'assistant</button>
+                <button type="button" id="onb-next" class="btn btn-primary" style="padding: 9px 22px; font-weight: 600;">Continuer →</button>
+            </div>
+        </div>
+    </div>
+
     <div id="login-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(10, 10, 15, 0.8); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); z-index: 10000; align-items: center; justify-content: center; transition: all 0.4s ease;">
         <div class="glass" style="width: 380px; padding: 32px 24px; border-radius: 12px; text-align: center; border: 1px solid rgba(255,255,255,0.1); display: flex; flex-direction: column; gap: 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.5);">
             <div>
@@ -2035,7 +2101,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/anyword-hint.min.js"></script>
 
     <script src="i18n.js?v=20260608_lang2"></script>
-    <script src="app.js?v=20260703_qw1"></script>
+    <script src="app.js?v=20260703_onb1"></script>
     <!-- Open Space 2.0 : doit venir APRÈS app.js (redéfinit window.rebuildOfficeFloor) -->
     <script src="office.js?v=20260609_os9"></script>
     <!-- Câblage des interactions (CSP stricte : plus d'attributs onclick inline).

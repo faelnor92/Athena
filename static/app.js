@@ -4860,6 +4860,12 @@ if (_btnMsgTest) _btnMsgTest.addEventListener("click", async () => {
             : "⚠️ Aucun envoi (canal non configuré ?). Pense à enregistrer puis redémarrer le serveur.";
     } catch (e) { if (st) st.textContent = "❌ " + e; }
 });
+const _btnOnbRelaunch = document.getElementById("btn-onboarding-relaunch");
+if (_btnOnbRelaunch) _btnOnbRelaunch.addEventListener("click", () => {
+    document.getElementById("settings-modal").style.display = "none";
+    showOnboarding(true);
+});
+
 const _btnDoctorRun = document.getElementById("btn-doctor-run");
 if (_btnDoctorRun) _btnDoctorRun.addEventListener("click", runDoctor);
 const _btnSessionSearch = document.getElementById("btn-session-search");
@@ -7147,6 +7153,117 @@ async function resumeActiveRun() {
     }
 }
 
+// ── Assistant de PREMIER LANCEMENT (onboarding) ─────────────────────────────
+// Affiché quand aucun LLM n'est configuré : connecter une IA (avec test réel),
+// sécuriser l'accès, pointer vers la suite. Relançable depuis Réglages → Diagnostic.
+const _onb = { step: 1, tested: false, authConfigured: true, wired: false };
+
+function _onbSetStep(n) {
+    _onb.step = n;
+    const labels = { 1: "Étape 1/3 — Connecte ton intelligence artificielle",
+                     2: "Étape 2/3 — Sécurise l'accès",
+                     3: "Étape 3/3 — Et maintenant ?" };
+    document.getElementById("onb-step-label").textContent = labels[n];
+    [1, 2, 3].forEach(i => {
+        const el = document.getElementById("onb-step-" + i);
+        if (el) el.style.display = (i === n) ? "flex" : "none";
+    });
+    document.getElementById("onb-next").textContent = (n === 3) ? "🎉 Terminer" : "Continuer →";
+}
+
+function _onbLlmConfig() {
+    const mode = document.querySelector('input[name="onb-llm-mode"]:checked')?.value || "endpoint";
+    if (mode === "endpoint") {
+        return { api_base: document.getElementById("onb-api-base").value.trim(),
+                 api_key: document.getElementById("onb-api-key").value.trim(),
+                 model: document.getElementById("onb-model").value.trim() };
+    }
+    return { api_base: "",
+             api_key: document.getElementById("onb-provider-key").value.trim(),
+             model: document.getElementById("onb-provider-model").value.trim(),
+             providerKey: document.getElementById("onb-provider").value };
+}
+
+function _onbWire() {
+    if (_onb.wired) return;
+    _onb.wired = true;
+    document.querySelectorAll('input[name="onb-llm-mode"]').forEach(r =>
+        r.addEventListener("change", () => {
+            const ep = r.value === "endpoint" && r.checked;
+            document.getElementById("onb-mode-endpoint").style.display = ep ? "flex" : "none";
+            document.getElementById("onb-mode-provider").style.display = ep ? "none" : "flex";
+        }));
+    const provSel = document.getElementById("onb-provider");
+    const provModel = document.getElementById("onb-provider-model");
+    const _syncModel = () => { provModel.value = provSel.selectedOptions[0]?.dataset.model || ""; };
+    provSel.addEventListener("change", _syncModel);
+    _syncModel();
+
+    document.getElementById("onb-test-llm").addEventListener("click", async () => {
+        const st = document.getElementById("onb-test-status");
+        const cfg = _onbLlmConfig();
+        st.textContent = "⏳ test en cours…";
+        try {
+            const r = await apiFetch("/api/onboarding/test-llm", {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ model: cfg.model, api_base: cfg.api_base, api_key: cfg.api_key }),
+            });
+            const d = await r.json();
+            _onb.tested = !!d.ok;
+            st.textContent = (d.ok ? "✅ " : "❌ ") + (d.detail || "");
+            st.style.color = d.ok ? "#50fa7b" : "#ff5b89";
+        } catch (e) { st.textContent = "❌ " + e; }
+    });
+
+    document.getElementById("onb-skip").addEventListener("click", async () => {
+        try { await apiFetch("/api/onboarding/complete", { method: "POST" }); } catch (e) {}
+        document.getElementById("onboarding-overlay").style.display = "none";
+    });
+
+    document.getElementById("onb-next").addEventListener("click", async () => {
+        if (_onb.step === 1) {
+            const cfg = _onbLlmConfig();
+            const st = document.getElementById("onb-test-status");
+            if (!cfg.model) { st.textContent = "❌ Indique au moins le nom du modèle."; return; }
+            if (!_onb.tested) { st.textContent = "⚠️ Teste d'abord la connexion (bouton 🔌) — ou « Passer l'assistant »."; return; }
+            const env = { DEFAULT_MODEL: cfg.model };
+            if (cfg.api_base) { env.CUSTOM_LLM_API_BASE = cfg.api_base; if (cfg.api_key) env.CUSTOM_LLM_API_KEY = cfg.api_key; }
+            else if (cfg.providerKey && cfg.api_key) env[cfg.providerKey] = cfg.api_key;
+            try { await apiFetch("/api/config/env", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ env }) }); } catch (e) {}
+            _onbSetStep(_onb.authConfigured ? 3 : 2);
+        } else if (_onb.step === 2) {
+            const pass = document.getElementById("onb-admin-pass").value;
+            const st = document.getElementById("onb-step2-status");
+            if (pass && pass.length < 8) { st.textContent = "❌ 8 caractères minimum."; return; }
+            if (pass) {
+                try { await apiFetch("/api/config/env", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ env: { ADMIN_PASSWORD: pass } }) }); } catch (e) {}
+            }
+            _onbSetStep(3);
+        } else {
+            try { await apiFetch("/api/onboarding/complete", { method: "POST" }); } catch (e) {}
+            document.getElementById("onboarding-overlay").style.display = "none";
+            pushNotification("Configuration terminée", "Athena est prête — pose ta première question !", "success");
+        }
+    });
+}
+
+function showOnboarding(authConfigured = true) {
+    _onb.authConfigured = !!authConfigured;
+    _onb.tested = false;
+    _onbWire();
+    _onbSetStep(1);
+    document.getElementById("onboarding-overlay").style.display = "flex";
+}
+
+async function checkOnboarding() {
+    try {
+        const r = await apiFetch("/api/onboarding/status");
+        if (!r.ok) return;
+        const st = await r.json();
+        if (st.needed) showOnboarding(st.auth_configured);
+    } catch (e) { /* silencieux */ }
+}
+
 // ── Tâches interrompues par un redémarrage : bandeau de reprise au chargement.
 // Les checkpoints (runs swarm par tour, jobs par chapitre) existent côté serveur —
 // ce bandeau ferme la boucle : l'utilisateur VOIT qu'il peut reprendre.
@@ -7212,6 +7329,7 @@ async function init() {
     initSpeech();
     resumeActiveRun();
     checkInterruptedWork();
+    checkOnboarding();
 }
 
 init();
