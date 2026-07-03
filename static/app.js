@@ -5288,8 +5288,56 @@ if (_btnSaveOidc) _btnSaveOidc.addEventListener("click", async () => {
     } catch (e) { if (st) st.textContent = "❌ " + e; }
 });
 
+// ── Mon briefing quotidien : sections à la carte (par compte) ────────────────
+const _BRIEFING_SECTIONS = [
+    ["meteo", "🌡️ Météo"], ["agenda", "📅 Rendez-vous du jour"],
+    ["departs", "🚗 Heures de départ (trafic)"], ["taches", "📝 Tâches"],
+    ["courses", "🛒 Liste de courses"], ["mails", "📧 Mails non lus"],
+    ["infra", "🖧 Infrastructure (Proxmox)"], ["vigie", "👁️ Alertes Vigie"],
+];
+
+async function loadBriefingSections() {
+    const box = document.getElementById("briefing-sections");
+    if (!box) return;
+    let current = {};
+    try {
+        const r = await apiFetch("/api/me/briefing");
+        if (r.ok) current = (await r.json()).sections || {};
+    } catch (e) {}
+    box.innerHTML = "";
+    _BRIEFING_SECTIONS.forEach(([key, label]) => {
+        const l = document.createElement("label");
+        l.style.cssText = "display:flex;align-items:center;gap:8px;font-size:0.84rem;cursor:pointer;padding:6px 8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:6px;";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "briefing-sec";
+        cb.dataset.key = key;
+        cb.checked = current[key] !== false;
+        l.appendChild(cb);
+        l.appendChild(document.createTextNode(label));
+        box.appendChild(l);
+    });
+}
+
+const _btnSaveBriefing = document.getElementById("btn-save-briefing");
+if (_btnSaveBriefing) _btnSaveBriefing.addEventListener("click", async () => {
+    const st = document.getElementById("briefing-save-status");
+    const sections = {};
+    document.querySelectorAll("#briefing-sections .briefing-sec").forEach(cb => {
+        sections[cb.dataset.key] = cb.checked;
+    });
+    try {
+        const r = await apiFetch("/api/me/briefing", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sections }),
+        });
+        if (st) st.textContent = r.ok ? "✅ Enregistré — effectif dès le prochain briefing." : "❌ Erreur " + r.status;
+    } catch (e) { if (st) st.textContent = "❌ " + e; }
+});
+
 async function loadUsersPane() {
     loadOidcSection();
+    loadBriefingSections();
     const list = document.getElementById("users-list");
     const st = document.getElementById("users-status");
     if (!list) return;

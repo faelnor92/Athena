@@ -64,6 +64,31 @@ async def set_my_llm(req: MyLlmRequest):
     return {"status": "success"}
 
 
+# --- Mon briefing quotidien : sections à la carte (par compte) ----------------
+BRIEFING_SECTIONS = ("meteo", "agenda", "departs", "taches", "courses", "mails", "infra", "vigie")
+
+
+@router.get("/api/me/briefing")
+async def get_my_briefing():
+    """Sections cochées du briefing quotidien de l'utilisateur courant (défaut : tout)."""
+    cfg = user_config.get("BRIEFING_SECTIONS") or {}
+    if not isinstance(cfg, dict):
+        cfg = {}
+    return {"sections": {k: bool(cfg.get(k, True)) for k in BRIEFING_SECTIONS}}
+
+
+class MyBriefingRequest(BaseModel):
+    sections: dict
+
+
+@router.post("/api/me/briefing")
+async def set_my_briefing(req: MyBriefingRequest):
+    """Enregistre les sections voulues ({meteo: true, mails: false, …})."""
+    clean = {k: bool((req.sections or {}).get(k, True)) for k in BRIEFING_SECTIONS}
+    user_config.set("BRIEFING_SECTIONS", clean)
+    return {"status": "success", "sections": clean}
+
+
 @router.get("/api/me/usage")
 async def my_usage():
     """Usage (requêtes, tokens, coût) du compte courant : aujourd'hui, 30 j, total."""

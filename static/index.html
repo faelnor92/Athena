@@ -1776,6 +1776,15 @@
                     <div id="mfa-msg" style="text-align: center; margin-top: 6px; font-size: 0.8rem; opacity: 0.75;"></div>
 
                     <hr style="border: none; border-top: 1px solid rgba(255,255,255,0.1); margin: 14px 0;">
+                    <h5 style="color: var(--accent-cyan); margin: 8px 0;">🗞️ Mon briefing quotidien</h5>
+                    <p class="section-desc">Choisis ce que contient TON bulletin (routine du matin, « fais mon briefing »). Chaque membre du foyer a le sien.</p>
+                    <div id="briefing-sections" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; margin: 8px 0;">
+                        <!-- Cases générées en JS (meteo, agenda, départs, tâches, courses, mails, infra, vigie) -->
+                    </div>
+                    <button type="button" id="btn-save-briefing" class="btn btn-secondary" style="width: 100%; font-size: 0.85rem;">💾 Enregistrer mon briefing</button>
+                    <div id="briefing-save-status" style="text-align: center; margin-top: 6px; font-size: 0.8rem; opacity: 0.75;"></div>
+
+                    <hr style="border: none; border-top: 1px solid rgba(255,255,255,0.1); margin: 14px 0;">
                     <h5 style="color: var(--accent-cyan); margin: 8px 0;">🤖 Mon modèle & mes clés LLM</h5>
                     <p class="section-desc">Optionnel : utilise <strong>ton propre</strong> modèle / tes clés API <strong>pour ton compte</strong>. Laissé vide = config de base du serveur. <em>Les modèles par fonction (vision, OCR, rédaction, rapide…) sont GLOBAUX : Réglages → Comportement → « Modèles par fonction ».</em></p>
                     <div class="form-group"><label>💬 Modèle du chat <span style="opacity:.6">(vide = modèle serveur par défaut)</span></label><input id="myllm-model" type="text" placeholder="ex: gpt-4o, claude-..., qwen3"></div>
@@ -2110,7 +2119,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/anyword-hint.min.js"></script>
 
     <script src="i18n.js?v=20260703_set1"></script>
-    <script src="app.js?v=20260703_i18n1"></script>
+    <script src="app.js?v=20260703_brief1"></script>
     <!-- Open Space 2.0 : doit venir APRÈS app.js (redéfinit window.rebuildOfficeFloor) -->
     <script src="office.js?v=20260609_os9"></script>
     <!-- Câblage des interactions (CSP stricte : plus d'attributs onclick inline).

@@ -54,3 +54,23 @@ def test_briefing_inclut_les_mails_si_configures(monkeypatch):
     b2 = briefing_tools.get_daily_briefing(city="Strasbourg")
     assert "📧" not in b2, "pas d'IMAP configuré → pas de section mails"
     print("OK: briefing = digest unifié (mails inclus si configurés)")
+
+
+def test_briefing_sections_a_la_carte(monkeypatch):
+    """Les sections décochées (Réglages → Mon briefing) disparaissent du bulletin ;
+    par défaut tout est présent."""
+    from core import user_config
+    from tools import briefing_tools
+
+    monkeypatch.setattr(user_config, "get",
+                        lambda k, default=None, user=None: {"BRIEFING_SECTIONS": {
+                            "meteo": False, "courses": False, "taches": True}}.get(k, default))
+    b = briefing_tools.get_daily_briefing(city="Strasbourg")
+    assert "🌡️" not in b, "météo décochée → absente"
+    assert "🛒" not in b, "courses décochées → absentes"
+    assert "📝" in b and "📅" in b, "les sections cochées/par défaut restent"
+
+    monkeypatch.setattr(user_config, "get", lambda k, default=None, user=None: default)
+    b2 = briefing_tools.get_daily_briefing(city="Strasbourg")
+    assert "📅" in b2 and "📝" in b2 and "🛒" in b2, "défaut = tout activé"
+    print("OK: briefing à la carte (sections décochées absentes, défaut complet)")
