@@ -93,11 +93,12 @@ class TTS:
             return wav_bytes
 
     # --------------------------------------------------- TTS expressif via HTTP
-    def _get_http_payload(self, text: str, emotion: str):
+    def _get_http_payload(self, text: str, emotion: str, voice: str = None):
         url = os.getenv("VOICE_TTS_HTTP_URL", "").strip()
         if not url:
             raise TTSUnavailable("VOICE_TTS_HTTP_URL non défini.")
-        voice = os.getenv("VOICE_TTS_VOICE", "").strip()
+        # `voice` : override ponctuel (livre audio multi-voix) ; sinon la voix configurée.
+        voice = (voice or "").strip() or os.getenv("VOICE_TTS_VOICE", "").strip()
         fmt = os.getenv("VOICE_TTS_FORMAT", "wav").strip() or "wav"
         speed = self._emotion_speed(emotion)
         if "/audio/speech" in url:
@@ -199,10 +200,10 @@ class TTS:
                 stream.close()
             r.close()
 
-    def _http_to_wav(self, text: str, emotion: str = "neutral") -> str:
+    def _http_to_wav(self, text: str, emotion: str = "neutral", voice: str = None) -> str:
         """Appelle un serveur TTS expressif et écrit le WAV renvoyé (non-streamé)."""
         import requests
-        url, payload, headers = self._get_http_payload(text, emotion)
+        url, payload, headers = self._get_http_payload(text, emotion, voice)
         try:
             r = requests.post(url, json=payload, headers=headers,
                               timeout=int(os.getenv("VOICE_TTS_TIMEOUT", "30")))
@@ -293,12 +294,12 @@ class TTS:
     # correction d'un chapitre ne resynthétise que les segments qui ont changé (des
     # heures de GPU économisées). TTS_CACHE_DIR="" pour désactiver ; taille bornée
     # par TTS_CACHE_MAX_MB (éviction des plus anciens à l'accès).
-    def _cache_key(self, text: str, emotion: str) -> str:
+    def _cache_key(self, text: str, emotion: str, voice: str = None) -> str:
         import hashlib
         parts = "|".join([
             self.engine, self.piper_model or "",
             os.getenv("VOICE_TTS_HTTP_URL", ""), os.getenv("VOICE_TTS_MODEL", ""),
-            os.getenv("VOICE_TTS_VOICE", ""), os.getenv("VOICE_TTS_FORMAT", "wav"),
+            (voice or "").strip() or os.getenv("VOICE_TTS_VOICE", ""), os.getenv("VOICE_TTS_FORMAT", "wav"),
             str(self._emotion_speed(emotion)), str(self._emotion_gain(emotion)),
             emotion or "neutral", text,
         ])
@@ -333,7 +334,7 @@ class TTS:
         except Exception:
             pass
 
-    def synth_wav_bytes(self, text: str) -> bytes:
+    def synth_wav_bytes(self, text: str, voice: str = None) -> bytes:
         """Synthétise et renvoie les octets WAV (pour streaming vers un satellite).
         Mise en cache par segment (voir _cache_key)."""
         emotion, text = split_emotion(text or "")
@@ -344,7 +345,7 @@ class TTS:
         cache_dir = self._cache_dir()
         cache_path = None
         if cache_dir:
-            cache_path = os.path.join(cache_dir, self._cache_key(text, emotion) + ".wav")
+            cache_path = os.path.join(cache_dir, self._cache_key(text, emotion, voice) + ".wav")
             try:
                 if os.path.exists(cache_path):
                     os.utime(cache_path)  # LRU : marque l'accès
@@ -352,7 +353,7 @@ class TTS:
                         return f.read()
             except Exception:
                 pass
-        data = self._synth_wav_bytes_uncached(text, emotion)
+        data = self._synth_wav_bytes_uncached(text, emotion, voice)
         if cache_path and data:
             try:
                 tmp = cache_path + ".tmp"
@@ -364,7 +365,7 @@ class TTS:
                 pass
         return data
 
-    def _synth_wav_bytes_uncached(self, text: str, emotion: str) -> bytes:
+    def _synth_wav_bytes_uncached(self, text: str, emotion: str, voice: str = None) -> bytes:
         if self.engine == "pyttsx3":
             engine = self._ensure_pyttsx()
             self._apply_pyttsx_emotion(engine, emotion)
@@ -378,7 +379,7 @@ class TTS:
                 if os.path.exists(tmp):
                     os.remove(tmp)
         if self.engine == "http":
-            wav_path = self._http_to_wav(text, emotion)
+            wav_path = self._http_to_wav(text, emotion, voice)
         else:
             wav_path = self._piper_to_wav(text)
         try:

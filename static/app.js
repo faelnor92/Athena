@@ -3498,6 +3498,7 @@ const BEHAVIOR_SCHEMA = [
     { section: "Voix", icon: "🔊", fields: [
         { key: "VOICE_EMOTION_TAGS", label: "Voix émotionnelle", help: "Athena colore sa voix selon le ton (joie, empathie…). Le serveur TTS et le choix de la voix se règlent dans Réglages → 🛰️ Satellites (contrôles dédiés : liste de voix, vitesse, test).", type: "toggle", def: "true" },
         { key: "TTS_CACHE_MAX_MB", label: "Cache audio (Mo)", help: "Les phrases déjà synthétisées sont réutilisées (régénérer un livre audio ne refait que les passages modifiés). 0 = purge quasi immédiate.", type: "number", def: "500" },
+        { key: "AUDIOBOOK_VOICES", label: "Voix du livre audio (JSON)", help: 'Bouton 🎧 de l\'onglet Écriture. Ex. {"narration":"af_heart","dialogue":"am_adam"} — ou voix PAR PERSONNAGE : {"narration":"af_heart","personnages":{"Alice":"af_nova"},"pool":["am_adam","bf_emma"]}. Vide = la voix TTS configurée pour tout.', type: "text", def: "" },
         { key: "RUN_COMPLETED_NOTIFY", label: "Notifier la fin des tâches longues", help: "Prévient (Telegram/webhook) quand une tâche lancée hors du chat en direct (routine, API, page fermée) se termine.", type: "toggle", def: "true" },
         { key: "RUN_COMPLETED_VOICE_MIN_S", label: "Annonce vocale à partir de (s)", help: "Une tâche vocale plus longue que N secondes est annoncée à sa fin sur le satellite.", type: "number", def: "120" },
     ]},

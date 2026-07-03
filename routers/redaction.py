@@ -35,7 +35,7 @@ def _resolve_ws_file(path: str):
         return None, base
     return clean, base
 
-_OPS = ("autorevise", "translate", "coherence", "repetitions")
+_OPS = ("autorevise", "translate", "coherence", "repetitions", "audiobook")
 
 
 # --- Reprise après redémarrage : factories (op, params, checkpoint) → worker ---------
@@ -61,10 +61,18 @@ def _mk_repetitions(params, ck):
     return lambda prog: de.document_check_repetitions(params["path"], params.get("chapter", ""))
 
 
+def _mk_audiobook(params, ck):
+    from tools.audiobook import _audiobook_run
+    return lambda prog: _audiobook_run(params["path"], voices=params.get("voices", ""),
+                                       chapter=params.get("chapter", ""),
+                                       progress=prog, checkpoint=ck)
+
+
 jobs.register_op("autorevise", _mk_autorevise)
 jobs.register_op("translate", _mk_translate)
 jobs.register_op("coherence", _mk_coherence)
 jobs.register_op("repetitions", _mk_repetitions)
+jobs.register_op("audiobook", _mk_audiobook)
 
 
 class ChaptersRequest(BaseModel):
@@ -72,11 +80,12 @@ class ChaptersRequest(BaseModel):
 
 
 class JobRequest(BaseModel):
-    op: str                       # autorevise | translate | coherence | repetitions
+    op: str                       # autorevise | translate | coherence | repetitions | audiobook
     path: str
     instruction: str = ""
     chapter: str = ""
     target_language: str = ""
+    voices: str = ""              # audiobook : JSON des voix (narration/dialogue/personnages/pool)
 
 
 def _owner() -> str:
@@ -134,7 +143,7 @@ async def start_job(req: JobRequest):
         raise HTTPException(status_code=400, detail="Chemin du document manquant.")
 
     params = {"path": path, "instruction": req.instruction, "chapter": req.chapter,
-              "target_language": req.target_language}
+              "target_language": req.target_language, "voices": req.voices}
     if op == "autorevise":
         label = f"Révision — {path}"
         worker = _mk_autorevise(params, None)
@@ -146,6 +155,9 @@ async def start_job(req: JobRequest):
     elif op == "coherence":
         label = f"Cohérence — {path}"
         worker = _mk_coherence(params, None)
+    elif op == "audiobook":
+        label = f"Livre audio — {path}"
+        worker = _mk_audiobook(params, None)
     else:  # repetitions (rapide, déterministe)
         label = f"Répétitions — {path}"
         worker = _mk_repetitions(params, None)

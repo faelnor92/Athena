@@ -59,6 +59,7 @@ import tools.agent_tools
 import tools.tool_script
 import tools.browser_tools
 import tools.document_tools
+import tools.audiobook
 import tools.code_edit
 import tools.code_snapshot
 import tools.dev_tools
@@ -254,6 +255,7 @@ AVAILABLE_TOOLS = {
     "document_check_coherence": tools.document_editor.document_check_coherence,
     "document_translate": tools.document_editor.document_translate,
     "document_check_repetitions": tools.document_editor.document_check_repetitions,
+    "document_to_audiobook": tools.audiobook.document_to_audiobook,
     "nextcloud_list_files": tools.nextcloud_tools.nextcloud_list_files,
     "nextcloud_read_file": tools.nextcloud_tools.nextcloud_read_file,
     "nextcloud_write_file": tools.nextcloud_tools.nextcloud_write_file,

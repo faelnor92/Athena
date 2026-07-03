@@ -37,7 +37,8 @@ _TOOL_GROUPS = {
     "nextcloud": {"nextcloud_list_files", "nextcloud_read_file", "nextcloud_write_file",
                   "nextcloud_delete_file", "nextcloud_list_tasks", "nextcloud_search_contacts"},
     "redaction": {"document_open", "document_read", "document_revise", "document_publish",
-                  "document_autorevise", "document_check_coherence", "document_translate", "document_check_repetitions"},
+                  "document_autorevise", "document_check_coherence", "document_translate", "document_check_repetitions",
+                  "document_to_audiobook"},
     "skills": {"delete_skill"},  # save_new_skill : hors groupe → jamais filtré (créer un outil à tout moment)
     "computer": {"computer_use_action"},
     "vision": {"analyze_image", "capture_screen", "ocr_image", "ocr_document"},
@@ -91,7 +92,8 @@ _TOOL_GROUP_KEYWORDS = {
                   # cohérence + répétitions + traduction (sinon ces demandes n'exposent pas les outils)
                   "cohérence", "coherence", "incohérence", "incoherence", "répétition", "repetition",
                   "répétitions", "repetitions", "traduis", "traduire", "traduction", "translate",
-                  "en anglais", "en espagnol", "en allemand", "en italien"],
+                  "en anglais", "en espagnol", "en allemand", "en italien",
+                  "livre audio", "audiobook", "audio book", "lis-moi", "lecture audio"],
     "skills": ["compétence", "competence", "skill", "nouvel outil", "apprends à"],
     "computer": ["souris", "clic", "navigateur", "navigue", "site web", "clique sur"],
     "vision": ["image", "photo", "capture", "capture d'écran", "screenshot", "écran", "ecran",

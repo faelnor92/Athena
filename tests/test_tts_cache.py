@@ -15,7 +15,7 @@ def test_tts_segment_cache(monkeypatch):
     t = TTS(engine="http")
     calls = {"n": 0}
 
-    def fake_uncached(text, emotion):
+    def fake_uncached(text, emotion, voice=None):
         calls["n"] += 1
         return b"RIFF" + text.encode()
     t._synth_wav_bytes_uncached = fake_uncached
@@ -38,7 +38,7 @@ def test_tts_cache_desactivable(monkeypatch):
     t = TTS(engine="http")
     calls = {"n": 0}
 
-    def fake_uncached(text, emotion):
+    def fake_uncached(text, emotion, voice=None):
         calls["n"] += 1
         return b"RIFF"
     t._synth_wav_bytes_uncached = fake_uncached
