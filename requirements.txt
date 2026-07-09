@@ -62,5 +62,5 @@ basedpyright>=1.39.9
 # --- Durcissement sécurité ---------------------------------------------------
 # Parsing XML sûr (anti-XXE/entity-expansion) des réponses WebDAV/CalDAV/CardDAV Nextcloud.
 # Repli stdlib si absent (cf. tools/nextcloud_tools.py).
-defusedxml>=0.7
+defusedxml>=0.7.1
 pywebpush
