@@ -5,7 +5,7 @@
 # automatiquement (cf. core/athenadesign_runner.py / ATHENADESIGN_PIP) — rien à faire ici.
 #
 # Installation du repli hôte :  pip install -r requirements-design.txt
-matplotlib>=3.7
+matplotlib>=3.11.0
 numpy>=1.24
 pandas>=2.0
 plotly>=5.18
