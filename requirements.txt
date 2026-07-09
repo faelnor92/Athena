@@ -1,5 +1,5 @@
 # --- Coeur applicatif -------------------------------------------------------
-openai==2.44.0
+openai==2.45.0
 litellm==1.88.1
 python-dotenv==1.2.2
 requests==2.34.2
@@ -13,7 +13,7 @@ colorama==0.4.6
 chromadb==1.5.9
 fastapi==0.139.0
 # uvicorn relevé à >=0.31.1 (requis par mcp) ; 0.48.0 reste compatible.
-uvicorn==0.49.0
+uvicorn==0.51.0
 pydantic==2.13.4
 python-multipart==0.0.32
 
