@@ -1,19 +1,19 @@
 # --- Coeur applicatif -------------------------------------------------------
-openai==2.44.0
+openai==2.45.0
 litellm==1.88.1
 python-dotenv==1.2.2
 requests==2.34.2
 # Données de fuseaux horaires IANA pour zoneinfo (stdlib) — get_time. Indispensable sur les
 # images sans tzdata système (python:3.13-slim) et venvs minimaux. Remplace l'ancienne dép pytz.
-tzdata==2026.2
+tzdata==2026.3
 pyyaml==6.0.3
 colorama==0.4.6
 # chromadb 1.x : requis pour Python 3.13 (la 0.5.0 utilise np.float_, supprimé en numpy 2,
 # et numpy<2 n'a pas de wheels 3.13). La 1.x ne dépend plus de fastapi → pas de conflit avec la stack web.
 chromadb==1.5.9
-fastapi==0.139.0
+fastapi==0.139.2
 # uvicorn relevé à >=0.31.1 (requis par mcp) ; 0.48.0 reste compatible.
-uvicorn==0.49.0
+uvicorn==0.51.0
 pydantic==2.13.4
 python-multipart==0.0.32
 
