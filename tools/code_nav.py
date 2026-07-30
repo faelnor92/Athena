@@ -99,6 +99,55 @@ def _format(lines, root, title, max_results=_MAX):
     return f"[{title} — {len(norm)} résultat(s)]\n" + "\n".join(norm) + extra
 
 
+# --------------------------------------------------------------------------- #
+# Couche SÉMANTIQUE (LSP) : quand un vrai serveur LSP est là (Python), les définitions/
+# références/plans sont EXACTS (scope, imports) au lieu de la regex. Repli grep sinon.
+# --------------------------------------------------------------------------- #
+def _lsp():
+    try:
+        from tools import lsp_client
+        return lsp_client if lsp_client.has_lsp() else None
+    except Exception:
+        return None
+
+
+def _fmt_syms(title: str, syms: list) -> str:
+    if not syms:
+        return ""
+    out = [f"🧭 {title} (LSP, sémantique) :"]
+    for s in syms[:_MAX]:
+        cont = f" — dans {s['container']}" if s.get("container") else ""
+        out.append(f"  {s['file']}:{s['line']}  [{s['kind']}] {s['name']}{cont}")
+    return "\n".join(out)
+
+
+def _fmt_locs(title: str, locs: list) -> str:
+    if not locs:
+        return ""
+    out = [f"🧭 {title} (LSP, sémantique) :"]
+    for loc in locs[:_MAX]:
+        out.append(f"  {loc['file']}:{loc['line']}:{loc['col']}")
+    return "\n".join(out)
+
+
+def _lsp_symbol_pos(lsp, symbol: str):
+    """Localise la DÉFINITION d'un symbole via workspace/symbol → (abs_path, line1, content)
+    pour enchaîner sur des références sémantiques. None si introuvable."""
+    syms = lsp.workspace_symbols(symbol) or []
+    exact = [s for s in syms if s.get("name") == symbol] or syms
+    if not exact:
+        return None
+    s = exact[0]
+    real, err = _resolve(s["file"], must_exist=True)
+    if err:
+        return None
+    try:
+        with open(real, "r", encoding="utf-8", errors="replace") as f:
+            return real, s["line"], f.read()
+    except Exception:
+        return None
+
+
 def search_code(pattern: str, path: str = "") -> str:
     """
     Recherche une expression régulière dans le code du workspace (façon grep/ripgrep),
@@ -130,6 +179,19 @@ def find_references(symbol: str) -> str:
     symbol = (symbol or "").strip()
     if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", symbol):
         return "Erreur : fournis un identifiant simple (lettres/chiffres/_)."
+    # LSP d'abord (sémantique) : on localise la définition puis on demande ses références
+    # réelles — pas les simples homonymes textuels.
+    lsp = _lsp()
+    if lsp:
+        try:
+            pos = _lsp_symbol_pos(lsp, symbol)
+            if pos:
+                real, line1, content = pos
+                locs = lsp.references(real, line1, symbol, content=content)
+                if locs:
+                    return _fmt_locs(f"références de « {symbol} »", locs)
+        except Exception:
+            pass  # repli grep
     root = _ws()
     if _rg_available():
         lines, e = _rg([re.escape(symbol)], root, word=True)
@@ -163,6 +225,16 @@ def find_definition(symbol: str) -> str:
     symbol = (symbol or "").strip()
     if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", symbol):
         return "Erreur : fournis un identifiant simple (lettres/chiffres/_)."
+    # LSP d'abord (sémantique, tout le projet) : classe/fonction/type définis, pas les homonymes.
+    lsp = _lsp()
+    if lsp:
+        try:
+            syms = lsp.workspace_symbols(symbol)
+            exact = [s for s in (syms or []) if s.get("name") == symbol]
+            if exact:
+                return _fmt_syms(f"définition de « {symbol} »", exact)
+        except Exception:
+            pass  # repli grep
     root = _ws()
     pats = _definition_patterns(symbol)
     if _rg_available():
@@ -223,6 +295,18 @@ def file_outline(path: str) -> str:
                 "Utilise file_outline sur un FICHIER précis (ou read_file) :\n"
                 + "\n".join("  " + x for x in listing[:100]))
     ext = os.path.splitext(real)[1].lower()
+    # LSP d'abord (Python) : plan EXACT (méthodes imbriquées, kinds) via documentSymbol.
+    if ext in (".py", ".pyi"):
+        lsp = _lsp()
+        if lsp:
+            try:
+                syms = lsp.document_symbols(real)
+                if syms:
+                    body = _fmt_syms(f"plan de {path}", syms)
+                    if body:
+                        return body
+            except Exception:
+                pass  # repli regex
     pats = _OUTLINE_PATTERNS.get(ext)
     if not pats:
         pats = [r"^\s*(?:async\s+)?def\s+(\w+)", r"\bfunction\s+(\w+)",
