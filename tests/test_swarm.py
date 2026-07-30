@@ -328,6 +328,12 @@ def test_outils_multiples_executes_en_parallele():
     en préservant l'ordre des résultats."""
     import time
     os.environ["SELF_IMPROVE"] = "false"
+    # On ISOLE la mesure du bruit réseau : le moteur injecte sinon un contexte RAG/graphe
+    # (appel d'embedding HTTP) DANS la zone chronométrée, à latence variable (timeout DNS) →
+    # source de flakiness. Ce test ne mesure que le PARALLÉLISME des outils, pas le RAG.
+    _saved = {k: os.environ.get(k) for k in ("RAG_BACKGROUND_TOPK", "GRAPH_CONTEXT_INJECT")}
+    os.environ["RAG_BACKGROUND_TOPK"] = "0"
+    os.environ["GRAPH_CONTEXT_INJECT"] = "false"
 
     def slow_tool(x: str = ""):
         """Outil lent de test."""
@@ -386,12 +392,21 @@ def test_outils_multiples_executes_en_parallele():
     agent.tools = [slow_tool]
     s.agents = {"Tester": agent}
 
-    t0 = time.time()
-    _, messages, steps = s.run(agent, [{"role": "user", "content": "go"}], max_turns=5)
-    elapsed = time.time() - t0
+    try:
+        t0 = time.time()
+        _, messages, steps = s.run(agent, [{"role": "user", "content": "go"}], max_turns=5)
+        elapsed = time.time() - t0
+    finally:
+        for k, v in _saved.items():   # ne pas fuiter la config dans les autres tests
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
 
-    # 3 outils à 0.5s : en parallèle ~0.5s, en séquentiel ~1.5s.
-    assert elapsed < 1.0, f"exécution non parallèle (durée {elapsed:.2f}s)"
+    # 3 outils à 0.5s : en parallèle ~0.5s, en séquentiel ~1.5s. RAG/graphe désactivés ci-dessus
+    # → la mesure ne capture QUE l'exécution des outils. Seuil 1.2s : marge d'ordonnancement
+    # confortable, tout en restant nettement sous les ~1.5s d'une exécution séquentielle.
+    assert elapsed < 1.2, f"exécution non parallèle (durée {elapsed:.2f}s)"
     # Résultats présents et dans l'ordre a, b, c.
     tool_outputs = [m["content"] for m in messages if m.get("role") == "tool"]
     assert tool_outputs == ["done-a", "done-b", "done-c"], f"ordre/résultats: {tool_outputs}"
@@ -423,19 +438,6 @@ def test_annulation_arrete_le_run():
     assert calls["n"] == 0, f"LLM appelé malgré l'annulation ({calls['n']})"
     assert any("annulé" in str(st.get("content", "")) for st in steps), "pas de message d'annulation"
     print("OK: l'annulation arrête le run avant tout appel LLM")
-
-
-if __name__ == "__main__":
-    test_max_turns_borne_la_boucle()
-    test_filtre_n_empeche_pas_execution()
-    test_select_tool_subset()
-    test_select_relevant_funcs_ne_garde_que_le_pertinent()
-    test_parse_text_tool_calls()
-    test_disjoncteur_repetition_coupe_les_appels_identiques()
-    test_hook_auto_amelioration_archive_un_retour()
-    test_outils_multiples_executes_en_parallele()
-    test_annulation_arrete_le_run()
-    test_thought_cleaning_and_unclosed_tags()
 
 
 def test_looks_like_announced_intent():
@@ -492,3 +494,18 @@ def test_thought_cleaning_and_unclosed_tags():
     assert thoughts2 == ["- Plan en cours sans fin..."]
     print("OK: test_thought_cleaning_and_unclosed_tags passe avec succès")
 
+
+
+# Runner MANUEL (`python tests/test_swarm.py`). En CI c'est pytest qui pilote (cf. pytest.ini) ;
+# ce bloc reste en FIN de fichier pour que toutes les fonctions appelées soient déjà définies.
+if __name__ == "__main__":
+    test_max_turns_borne_la_boucle()
+    test_filtre_n_empeche_pas_execution()
+    test_select_tool_subset()
+    test_select_relevant_funcs_ne_garde_que_le_pertinent()
+    test_parse_text_tool_calls()
+    test_disjoncteur_repetition_coupe_les_appels_identiques()
+    test_hook_auto_amelioration_archive_un_retour()
+    test_outils_multiples_executes_en_parallele()
+    test_annulation_arrete_le_run()
+    test_thought_cleaning_and_unclosed_tags()
