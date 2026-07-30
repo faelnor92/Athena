@@ -6,11 +6,12 @@ class STTUnavailable(RuntimeError):
 
 
 class STT:
-    def __init__(self, model="base", device="cpu", compute="int8", language="fr"):
+    def __init__(self, model="base", device="cpu", compute="int8", language="fr", beam_size=1):
         self.model_name = model
         self.device = device
         self.compute = compute
         self.language = language
+        self.beam_size = max(1, int(beam_size))
         self._model = None
 
     def _ensure(self):
@@ -28,7 +29,9 @@ class STT:
     def transcribe(self, audio) -> str:
         """audio : chemin .wav OU tableau numpy float32 mono @16kHz. Renvoie le texte."""
         self._ensure()
+        # beam_size=1 (greedy) ≈ 2× plus rapide que le beam par défaut (5), pour une latence
+        # basse en local ; augmentable via VOICE_STT_BEAM pour plus de qualité.
         segments, _info = self._model.transcribe(
-            audio, language=self.language, vad_filter=True
+            audio, language=self.language, vad_filter=True, beam_size=self.beam_size
         )
         return " ".join(seg.text.strip() for seg in segments).strip()

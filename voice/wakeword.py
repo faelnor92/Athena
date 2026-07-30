@@ -38,11 +38,12 @@ def phrase_in_text(text: str, phrase: str) -> bool:
 
 class WakeWord:
     def __init__(self, engine="openwakeword", wake_word="hey athena",
-                 porcupine_key="", sample_rate=16000):
+                 porcupine_key="", sample_rate=16000, threshold=0.5):
         self.engine = engine
         self.wake_word = wake_word
         self.porcupine_key = porcupine_key
         self.sample_rate = sample_rate
+        self.threshold = float(threshold)
         self._impl = None
 
     @property
@@ -85,7 +86,7 @@ class WakeWord:
         kind, impl = self._impl
         if kind == "oww":
             preds = impl.predict(frame_int16)
-            return any(score > 0.5 for score in preds.values())
+            return any(score > self.threshold for score in preds.values())
         if kind == "porcupine":
             return impl.process(frame_int16) >= 0
         return False

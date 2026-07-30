@@ -23,9 +23,11 @@ class VoiceAssistant:
     def __init__(self, cfg=None):
         self.cfg = cfg or voice_config()
         c = self.cfg
-        self.stt = STT(c["stt_model"], c["stt_device"], c["stt_compute"], c["stt_language"])
+        self.stt = STT(c["stt_model"], c["stt_device"], c["stt_compute"], c["stt_language"],
+                       beam_size=c.get("stt_beam", 1))
         self.tts = TTS(c["tts_engine"], c["piper_model"], c["piper_bin"])
-        self.wake = WakeWord(c["wake_engine"], c["wake_word"], c["porcupine_key"], c["sample_rate"])
+        self.wake = WakeWord(c["wake_engine"], c["wake_word"], c["porcupine_key"],
+                             c["sample_rate"], threshold=c.get("wake_threshold", 0.5))
 
     # ------------------------------------------------------------------ HTTP
     def _headers(self):
@@ -87,43 +89,103 @@ class VoiceAssistant:
                     win.clear()
                     return
 
-    def record_utterance(self):
-        """Enregistre jusqu'au silence (VAD par énergie RMS). Renvoie un numpy float32."""
+    def _endpoint_detector(self, with_segments: bool):
+        from .vad import EndpointDetector
+        c = self.cfg
+        return EndpointDetector(
+            block_ms=c["block_ms"], silence_ms=c["silence_ms"],
+            min_speech_ms=c.get("min_speech_ms", 300), floor_rms=c["silence_rms"],
+            margin=c.get("vad_margin", 1.8), calibrate_ms=c.get("vad_calibrate_ms", 300),
+            adaptive=c.get("vad_adaptive", True),
+            segment_pause_ms=c.get("segment_pause_ms", 350) if with_segments else 0)
+
+    def record_utterance(self, on_segment=None):
+        """Enregistre jusqu'au silence via un endpointing ADAPTATIF (seuil calibré sur le bruit
+        ambiant). Renvoie un numpy float32. Si `on_segment` est fourni, il est appelé avec
+        l'audio de chaque segment délimité par une pause courte (STT incrémental)."""
         import sounddevice as sd
         import numpy as np
+        from .vad import SEGMENT, END, CALIBRATING
         sr = self.cfg["sample_rate"]
         block = int(sr * self.cfg["block_ms"] / 1000)
-        silence_blocks = max(1, int(self.cfg["silence_ms"] / self.cfg["block_ms"]))
-        frames, silent, started = [], 0, time.time()
+        det = self._endpoint_detector(with_segments=on_segment is not None)
+        frames, seg_frames, started = [], [], time.time()
         with sd.InputStream(samplerate=sr, channels=1, dtype="float32", blocksize=block) as stream:
             while True:
                 data, _ = stream.read(block)
                 mono = data[:, 0]
-                frames.append(mono.copy())
                 rms = float(np.sqrt(np.mean(mono ** 2)) + 1e-9)
-                if rms < self.cfg["silence_rms"]:
-                    silent += 1
-                    if silent >= silence_blocks and len(frames) > silence_blocks:
-                        break
-                else:
-                    silent = 0
-                if time.time() - started > self.cfg["max_record_s"]:
+                action = det.feed(rms)
+                if action == CALIBRATING:
+                    continue  # bruit ambiant : on ne garde pas ces blocs
+                frames.append(mono.copy())
+                seg_frames.append(mono.copy())
+                if action == SEGMENT and on_segment is not None and seg_frames:
+                    on_segment(np.concatenate(seg_frames).astype("float32"))
+                    seg_frames = []
+                elif action == END:
+                    if on_segment is not None and seg_frames:
+                        on_segment(np.concatenate(seg_frames).astype("float32"))
                     break
-        return np.concatenate(frames).astype("float32")
+                if time.time() - started > self.cfg["max_record_s"]:
+                    if on_segment is not None and seg_frames:
+                        on_segment(np.concatenate(seg_frames).astype("float32"))
+                    break
+        return np.concatenate(frames).astype("float32") if frames else np.zeros(0, dtype="float32")
+
+    def record_and_transcribe(self):
+        """Enregistre + transcrit. En mode INCRÉMENTAL, transcrit chaque segment en tâche de
+        fond pendant que l'utilisateur parle → à la fin, seul le dernier segment reste.
+        Renvoie (audio_complet, texte)."""
+        if not self.cfg.get("incremental_stt"):
+            audio = self.record_utterance()
+            return audio, self.stt.transcribe(audio)
+
+        import concurrent.futures
+        futures = []
+        ex = concurrent.futures.ThreadPoolExecutor(max_workers=1)  # 1 worker : STT sérialisé
+        try:
+            audio = self.record_utterance(
+                on_segment=lambda seg: futures.append(ex.submit(self.stt.transcribe, seg)))
+            parts = []
+            for f in futures:  # ordre d'émission = ordre des segments
+                try:
+                    t = (f.result() or "").strip()
+                    if t:
+                        parts.append(t)
+                except Exception:
+                    pass
+            return audio, " ".join(parts).strip()
+        finally:
+            ex.shutdown(wait=False)
 
     # ------------------------------------------------------------- barge-in
     def _barge_in_monitor(self, interrupted: threading.Event, stop: threading.Event):
-        """Écoute le micro pendant que Athena parle ; déclenche `interrupted`
-        si le wake word est redétecté (l'utilisateur reprend la parole)."""
+        """Écoute le micro pendant que Athena parle et déclenche `interrupted` quand
+        l'utilisateur reprend la parole. Deux modes (VOICE_BARGE_IN) :
+          - "wake" : re-détection du mot d'activation (sûr, insensible à l'écho du TTS) ;
+          - "vad"  : énergie soutenue au-dessus d'un seuil (plus naturel, sensible à l'écho)."""
+        mode = self.cfg.get("barge_in", "wake")
         try:
             import sounddevice as sd
+            import numpy as np
             sr = self.cfg["sample_rate"]
             block = int(sr * self.cfg["block_ms"] / 1000)
-            with sd.InputStream(samplerate=sr, channels=1, dtype="int16", blocksize=block) as stream:
+            need = max(1, int(self.cfg.get("barge_in_ms", 300) / self.cfg["block_ms"]))
+            thr = self.cfg.get("barge_in_rms", 0.05)
+            loud_run = 0
+            dtype = "float32" if mode == "vad" else "int16"
+            with sd.InputStream(samplerate=sr, channels=1, dtype=dtype, blocksize=block) as stream:
                 while not stop.is_set():
                     data, _ = stream.read(block)
                     try:
-                        if self.wake.detect(data[:, 0]):
+                        if mode == "vad":
+                            rms = float(np.sqrt(np.mean(data[:, 0] ** 2)) + 1e-9)
+                            loud_run = loud_run + 1 if rms >= thr else 0
+                            if loud_run >= need:   # parole SOUTENUE → interruption
+                                interrupted.set()
+                                return
+                        elif self.wake.detect(data[:, 0]):
                             interrupted.set()
                             return
                     except Exception:
@@ -205,7 +267,11 @@ class VoiceAssistant:
                             continue
                         if event == "run":
                             run_id = data.get("run_id")
-                            if self.wake.enabled:
+                            _bmode = self.cfg.get("barge_in", "wake")
+                            # "wake" nécessite un moteur de wake word ; "vad" marche sans ;
+                            # "off" ne surveille pas.
+                            _barge_on = (_bmode == "vad") or (_bmode == "wake" and self.wake.enabled)
+                            if _barge_on:
                                 monitor = threading.Thread(
                                     target=self._barge_in_monitor,
                                     args=(interrupted, monitor_stop), daemon=True)
@@ -242,9 +308,7 @@ class VoiceAssistant:
             try:
                 self.wait_for_wake()
                 print("🔴 Enregistrement...")
-                audio = self.record_utterance()
-                print("📝 Transcription...")
-                text = self.stt.transcribe(audio)
+                audio, text = self.record_and_transcribe()
                 if not text.strip():
                     print("(rien compris)")
                     continue
