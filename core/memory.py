@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import threading
 import time
 import uuid
 import chromadb
@@ -26,6 +27,49 @@ except Exception:  # vieux chromadb / import partiel : repli sur une base neutre
         pass
 
 
+# --- Disjoncteur de l'endpoint d'embedding (même pattern que core/llm_health) --------------
+# L'embedding HTTP est sur le CHEMIN CHAUD du swarm (RAG arrière-plan à chaque run). Si
+# l'endpoint est down/lent, sans garde chaque run paie le timeout complet. On ouvre un
+# disjoncteur après quelques échecs consécutifs → les appels suivants échouent VITE (sans
+# réseau) pendant une courte fenêtre, puis on retente. État en mémoire par processus.
+_EMB_LOCK = threading.Lock()
+_EMB_STATE = {"fails": 0, "cooldown_until": 0.0, "last_err": ""}
+
+
+def _emb_available() -> bool:
+    with _EMB_LOCK:
+        return _EMB_STATE["cooldown_until"] <= time.time()
+
+
+def _emb_record_success():
+    with _EMB_LOCK:
+        _EMB_STATE["fails"] = 0
+        _EMB_STATE["cooldown_until"] = 0.0
+        _EMB_STATE["last_err"] = ""
+
+
+def _emb_record_failure(err):
+    with _EMB_LOCK:
+        _EMB_STATE["fails"] += 1
+        _EMB_STATE["last_err"] = str(err)[:300]
+        if _EMB_STATE["fails"] >= int(os.getenv("EMBEDDING_HEALTH_FAILS", "3") or 3):
+            _EMB_STATE["cooldown_until"] = time.time() + float(
+                os.getenv("EMBEDDING_HEALTH_COOLDOWN", "60") or 60)
+
+
+def embedding_health() -> dict:
+    """État du disjoncteur d'embedding (debug / endpoint santé)."""
+    now = time.time()
+    with _EMB_LOCK:
+        return {"fails": _EMB_STATE["fails"],
+                "cooldown_remaining_s": max(0.0, round(_EMB_STATE["cooldown_until"] - now, 1)),
+                "last_err": _EMB_STATE["last_err"]}
+
+
+class _EmbeddingUnavailable(RuntimeError):
+    """Disjoncteur ouvert : l'endpoint d'embedding est en cooldown, on échoue sans réseau."""
+
+
 class _HttpEmbeddingFunction(_ChromaEF):
     """Embedding ChromaDB via un endpoint OpenAI-compatible /v1/embeddings.
 
@@ -43,14 +87,26 @@ class _HttpEmbeddingFunction(_ChromaEF):
         texts = [str(t) for t in (texts or [])]
         if not texts:
             return []
+        # Disjoncteur ouvert → on échoue TOUT DE SUITE, sans toucher au réseau (évite de payer
+        # le timeout à chaque run quand l'endpoint est down/lent).
+        if not _emb_available():
+            raise _EmbeddingUnavailable(
+                f"endpoint d'embedding en cooldown ({_EMB_STATE['last_err'] or 'indisponible'})")
         headers = {"Content-Type": "application/json"}
         if self._key:
             headers["Authorization"] = f"Bearer {self._key}"
-        r = requests.post(self._base + "/embeddings",
-                          json={"model": self._model, "input": texts},
-                          headers=headers, timeout=30)
-        r.raise_for_status()
-        data = r.json().get("data", [])
+        # Timeout resserré (défaut 5 s) : appel inline sur le chemin chaud, pas 30 s.
+        timeout = float(os.getenv("EMBEDDING_TIMEOUT", "5") or 5)
+        try:
+            r = requests.post(self._base + "/embeddings",
+                              json={"model": self._model, "input": texts},
+                              headers=headers, timeout=timeout)
+            r.raise_for_status()
+            data = r.json().get("data", [])
+        except Exception as e:
+            _emb_record_failure(e)
+            raise
+        _emb_record_success()
         if data and isinstance(data[0], dict) and "index" in data[0]:
             data = sorted(data, key=lambda d: d.get("index", 0))
         return [d["embedding"] for d in data]
@@ -59,7 +115,11 @@ class _HttpEmbeddingFunction(_ChromaEF):
         # ChromaDB 1.x appelle TOUJOURS avec le paramètre `input` (liste de textes).
         return self._embed(input)
 
-    def name(self) -> str:
+    @staticmethod
+    def name() -> str:
+        # chromadb 1.x appelle name() AU NIVEAU CLASSE (staticmethod dans la base) lors de
+        # l'enregistrement de la config d'embedding. Une méthode d'instance échouerait
+        # (« missing 1 required positional argument: 'self' ») et casserait la persistance.
         return "http_embedding"
 
     # Persistance de la config de la collection (chromadb 1.x). On NE persiste PAS la clé.
@@ -364,11 +424,17 @@ class SemanticMemory:
             return False
 
     def search(self, query: str, limit: int = 3) -> list:
-        """Recherche les informations les plus proches sémantiquement."""
-        results = self._coll().query(
-            query_texts=[query],
-            n_results=limit
-        )
+        """Recherche les informations les plus proches sémantiquement.
+
+        Résiliente : renvoie [] si l'embedding/la collection échoue (endpoint down,
+        disjoncteur ouvert…) plutôt que de propager — cohérent avec count()/delete()."""
+        try:
+            results = self._coll().query(
+                query_texts=[query],
+                n_results=limit
+            )
+        except Exception:
+            return []
         formatted = []
         if results and "documents" in results and results["documents"]:
             docs = results["documents"][0]
