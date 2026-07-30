@@ -67,7 +67,15 @@ def update_goal_status(goal_id: str, status: str) -> str:
                               if g.get("id") == goal_id), "")
             except Exception:
                 pass
-            event_bus.publish("goal.completed", {"id": goal_id, "title": title})
+            # user capturé ICI (contexte du run) : le bus dispatch en thread → les
+            # contextvars ne s'y propagent pas, le réacteur en a besoin pour cibler le compte.
+            _user = ""
+            try:
+                from core.user_config import current_user_key
+                _user = current_user_key()
+            except Exception:
+                _user = ""
+            event_bus.publish("goal.completed", {"id": goal_id, "title": title, "user": _user})
         except Exception:
             pass
     return f"Objectif {goal_id} {libelle}."

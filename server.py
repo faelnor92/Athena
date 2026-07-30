@@ -323,17 +323,10 @@ try:
                   detail=str(p.get("title") or ""))
     event_bus.subscribe("goal.completed", _audit_goal)
 
-    # 2) NOTIFICATION (Telegram + canaux configurés) quand un OBJECTIF est ATTEINT — valeur
-    #    nouvelle (auparavant la complétion d'objectif était silencieuse).
-    def _notify_goal(_topic, p):
-        try:
-            from core import notifications
-            title = (p.get("title") or "").strip()
-            notifications.notify(f"✅ Objectif atteint{(' : ' + title) if title else ''}.",
-                                 title="Athena — objectif")
-        except Exception as _e:
-            logger.debug("notif objectif atteint ignorée : %s", _e)
-    event_bus.subscribe("goal.completed", _notify_goal)
+    # 2) NOTIFICATION objectif atteint : gérée par notifications.wire_event_bus ci-dessous
+    #    (goal_completed_reactor) — version ENRICHIE : ciblée sur le compte + suggestion du
+    #    prochain objectif + gate GOAL_COMPLETED_NOTIFY. (Ancien _notify_goal inline retiré
+    #    pour ne pas doubler la notification.)
 
     # 3) NOTIFICATION de fin de run HORS chat direct (routines, API/webhooks/n8n, client
     #    web déconnecté, vocal long). Gating dans notifications.run_completed_reactor —
