@@ -38,6 +38,28 @@ def test_detect_check_command():
     print("OK test_detect_check_command")
 
 
+def test_detect_check_command_multilangage():
+    def _mk(files: dict) -> str:
+        d = tempfile.mkdtemp(prefix="ca_lang_")
+        for name, content in files.items():
+            with open(os.path.join(d, name), "w") as f:
+                f.write(content)
+        return d
+
+    assert ca.detect_check_command(_mk({"go.mod": "module x\n"})) == "go test ./..."
+    assert ca.detect_check_command(_mk({"Cargo.toml": "[package]\n"})) == "cargo test --quiet"
+    assert ca.detect_check_command(_mk({"gradlew": "", "build.gradle": ""})) == "./gradlew test -q"
+    assert ca.detect_check_command(_mk({"build.gradle.kts": ""})) == "gradle test -q"
+    assert ca.detect_check_command(_mk({"pom.xml": "<project/>"})) == "mvn -q test"
+    # Makefile SANS cible test/check → on ne lance pas `make` à l'aveugle.
+    assert ca.detect_check_command(_mk({"Makefile": "build:\n\tgcc x.c\n"})) == ""
+    # Makefile AVEC cible check → make check.
+    assert ca.detect_check_command(_mk({"Makefile": "check:\n\t./run.sh\n"})) == "make check"
+    # Priorité : go.mod l'emporte sur un pyproject présent aussi.
+    assert ca.detect_check_command(_mk({"go.mod": "module x\n", "pyproject.toml": ""})) == "go test ./..."
+    print("OK test_detect_check_command_multilangage")
+
+
 def test_enabled_et_budget():
     with mock.patch.dict(os.environ, {"CODER_AUTOFIX": "false"}):
         assert ca.enabled() is False
