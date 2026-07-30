@@ -2,3 +2,7 @@
 # lancer la suite : `pip install -r requirements-dev.txt`.
 pytest>=8.0
 pytest-asyncio>=0.23
+# Lint + types (job `lint` de la CI). ruff : bloquant sur les vrais bugs (noms indéfinis,
+# syntaxe), informatif sur l'hygiène. basedpyright : vérif de types informative.
+ruff>=0.6
+basedpyright>=1.39.9

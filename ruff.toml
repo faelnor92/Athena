@@ -1,0 +1,28 @@
+# Configuration ruff — linter du projet (cf. job `lint` dans .github/workflows/ci.yml).
+#
+# Deux niveaux :
+#   • BLOQUANT en CI  : erreurs qui sont de VRAIS bugs à l'exécution (noms indéfinis,
+#     redéfinitions, erreurs de syntaxe). Le codebase est déjà propre sur ce set.
+#   • INFORMATIF      : imports/variables inutilisés, f-strings sans champ… (hygiène).
+#     Surfacés en CI sans bloquer, pour nettoyage progressif sans casser les PR.
+#
+# On lint le code APPLICATIF ; on exclut venvs, artefacts d'exécution et le sous-projet
+# vendoré ha-mcp (ses propres règles/dépendances, hors périmètre — cf. pytest.ini).
+
+target-version = "py313"
+line-length = 100
+
+exclude = [
+    ".venv", "venv",
+    "sandbox", "athena_projects", "athenadesign_projects", "workspace",
+    ".chroma_db", "static", "scratch", "logs",
+    "tools/mcp-servers",
+]
+
+[lint]
+# Set INFORMATIF complet (rapport CI non bloquant) : pyflakes + erreurs de syntaxe.
+select = ["F", "E9"]
+
+[lint.per-file-ignores]
+# Les tests ré-importent/monkeypatchent volontiers ; on n'y traque que les vrais bugs.
+"tests/*" = ["F401", "F811", "F841"]
