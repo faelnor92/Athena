@@ -1000,6 +1000,124 @@ async def autofix_endpoint(request: Request, payload: dict = Body(...)):
                 "result": result, "versions_count": len(project["versions"]),
                 "latest_version": project["versions"][-1] if project["versions"] else None}
 
+@router.post("/projects/{project_id}/visual-qa")
+async def visual_qa_endpoint(request: Request, project_id: str, payload: dict = Body(default={})):
+    """QA design VISUELLE : rend la dernière version WEB headless (desktop + mobile), la fait
+    critiquer par un modèle vision (contraste/lisibilité AA, débordement, scroll horizontal
+    mobile, zones vides, hiérarchie), puis applique UNE version de raffinement CIBLÉE sur les
+    défauts trouvés. Opt-in via ATHENADESIGN_VISUAL_QA ; sans Chromium/vision → aucun défaut."""
+    import asyncio
+    from core import design_qa
+    if not design_qa.enabled():
+        raise HTTPException(status_code=503,
+                            detail="QA visuelle désactivée (activer ATHENADESIGN_VISUAL_QA).")
+    user = _current_user(request)
+    if not project_id or not re.fullmatch(r"[a-f0-9]{6,32}", str(project_id)):
+        raise HTTPException(status_code=400, detail="project_id invalide")
+    if not _can_access(project_id):
+        raise HTTPException(status_code=404, detail="Projet introuvable")
+    db = read_db(user)
+    project = db.get(project_id) or _new_design(project_id)
+    db[project_id] = project
+
+    v = next((x for x in reversed(project.get("versions", [])) if x.get("type") in _WEB_TYPES), None)
+    if not v:
+        raise HTTPException(status_code=400, detail="Aucun design web (HTML/React) à analyser")
+
+    # Rendu + capture + critique : bloquant (Chromium) → hors boucle événementielle.
+    html = _web_render(v)
+    review = await asyncio.to_thread(design_qa.review, html, project.get("design_system", ""))
+    defects = review.get("defects", [])
+    if not defects:
+        return {"success": True, "improved": False, "defects": [],
+                "viewports": review.get("viewports", [])}
+
+    gen = await generator.generate_design(
+        prompt=design_qa.defects_to_prompt(defects), history=project.get("history", []),
+        provider=payload.get("provider") or "athena", api_key=payload.get("api_key", ""),
+        model_name=payload.get("model_name", ""), design_system=project.get("design_system", ""),
+        base_code=v.get("code", ""))
+    new_code = (gen.get("code") or "").strip()
+    improved = False
+    if new_code:
+        vn = len(project["versions"]) + 1
+        project["versions"].append({
+            "version": vn, "type": gen.get("type", v.get("type", "html")),
+            "explanation": f"✨ QA visuelle — {gen.get('explanation', '')}",
+            "code": new_code, "prompt": "[qa-visuelle]", "comments": [],
+            "tweaks": gen.get("tweaks", []), "suggestions": gen.get("suggestions", []),
+            "files": gen.get("files", []), "entry": gen.get("entry", "")})
+        project.setdefault("history", []).append(
+            {"role": "user", "content": "[qa-visuelle] " + "; ".join(defects)[:300]})
+        project["history"].append({"role": "assistant", "content": gen.get("explanation", "")})
+        write_db(user, db)
+        _mirror_version_to_workspace(project_id, project["versions"][-1])
+        improved = True
+    return {"success": True, "improved": improved, "defects": defects,
+            "viewports": review.get("viewports", []),
+            "latest_version": project["versions"][-1]}
+
+
+@router.post("/projects/{project_id}/variants")
+async def variants_endpoint(request: Request, project_id: str, payload: dict = Body(...)):
+    """Génère 2-3 directions de design DISTINCTES (archétypes différents) pour un même brief.
+    Renvoie des CANDIDATS non persistés — l'utilisateur en choisit un via /variants/select."""
+    user = _current_user(request)
+    if not project_id or not re.fullmatch(r"[a-f0-9]{6,32}", str(project_id)):
+        raise HTTPException(status_code=400, detail="project_id invalide")
+    if not _can_access(project_id):
+        raise HTTPException(status_code=404, detail="Projet introuvable")
+    prompt = (payload.get("prompt") or "").strip()
+    if not prompt:
+        raise HTTPException(status_code=400, detail="Prompt requis")
+    project = read_db(user).get(project_id) or _new_design(project_id)
+    n = max(2, min(int(payload.get("n", 3) or 3), 3))
+    candidates = await generator.generate_variants(
+        prompt=prompt, history=project.get("history", []), n=n,
+        provider=payload.get("provider") or "athena", api_key=payload.get("api_key", ""),
+        model_name=payload.get("model_name", ""), design_system=project.get("design_system", ""))
+    # On n'expose que ce qu'il faut pour prévisualiser/choisir (pas de persistance ici).
+    out = [{"variant": c.get("variant", ""), "type": c.get("type"),
+            "explanation": c.get("explanation", ""), "code": c.get("code", ""),
+            "tweaks": c.get("tweaks", []), "files": c.get("files", []),
+            "entry": c.get("entry", ""), "error": c.get("error")}
+           for c in candidates]
+    return {"project_id": project_id, "prompt": prompt, "candidates": out}
+
+
+@router.post("/projects/{project_id}/variants/select")
+async def variants_select_endpoint(request: Request, project_id: str, payload: dict = Body(...)):
+    """Persiste la variante CHOISIE comme nouvelle version du projet."""
+    user = _current_user(request)
+    if not project_id or not re.fullmatch(r"[a-f0-9]{6,32}", str(project_id)):
+        raise HTTPException(status_code=400, detail="project_id invalide")
+    if not _can_access(project_id):
+        raise HTTPException(status_code=404, detail="Projet introuvable")
+    cand = payload.get("candidate") or {}
+    code = (cand.get("code") or "").strip()
+    if not code:
+        raise HTTPException(status_code=400, detail="Candidat sans code")
+    db = read_db(user)
+    project = db.get(project_id) or _new_design(project_id)
+    db[project_id] = project
+    label = cand.get("variant", "variante")
+    vn = len(project.get("versions", [])) + 1
+    version = {
+        "version": vn, "type": cand.get("type", "html"),
+        "explanation": f"🎛️ Variante « {label} » — {cand.get('explanation', '')}",
+        "code": code, "prompt": f"[variante:{label}] {payload.get('prompt', '')}"[:400],
+        "comments": [], "tweaks": cand.get("tweaks", []),
+        "suggestions": cand.get("suggestions", []),
+        "files": cand.get("files", []), "entry": cand.get("entry", "")}
+    project.setdefault("versions", []).append(version)
+    project.setdefault("history", []).append(
+        {"role": "user", "content": f"[variante choisie : {label}]"})
+    project["history"].append({"role": "assistant", "content": cand.get("explanation", "")})
+    write_db(user, db)
+    _mirror_version_to_workspace(project_id, version)
+    return {"project_id": project_id, "version": version}
+
+
 @router.get("/projects/{project_id}/versions/{version_num}/raw", response_class=HTMLResponse)
 async def get_raw_html(request: Request, project_id: str, version_num: int):
     if not _can_access(project_id):
