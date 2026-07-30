@@ -78,9 +78,12 @@ def _send_email(host, to_list, subject, body):
         server.quit()
 
 
-def notify(message: str, title: str = None, channel: str = None) -> list:
+def notify(message: str, title: str = None, channel: str = None,
+           push_url: str = "/", user: str = None) -> list:
     """Diffuse `message` sur les canaux configurés. Si `channel` est précisé
-    (discord|slack|webhook|telegram|email), n'envoie QUE sur celui-ci.
+    (discord|slack|webhook|telegram|email|push), n'envoie QUE sur celui-ci.
+    `push_url` : deep-link ouvert au clic sur la notification PUSH (PWA). Défaut « / ».
+    `user`     : cible le PUSH sur les appareils de CE compte (None = tous — notif d'instance).
     Renvoie la liste des canaux ayant réussi."""
     sent = []
     plain = f"{title}\n{message}" if title else message
@@ -115,10 +118,12 @@ def notify(message: str, title: str = None, channel: str = None) -> list:
             print(f"[notif webhook] {e}")
 
     # Push PWA (Web Push) : appareils abonnés depuis Réglages → Messageries.
+    # `url` rend la notif ACTIONNABLE (deep-link) ; `user` la cible sur un compte.
     if _wanted("push"):
         try:
             from core import webpush
-            if webpush.available() and webpush.send_push(title or "Athena", message) > 0:
+            if webpush.available() and webpush.send_push(
+                    title or "Athena", message, username=user, url=push_url) > 0:
                 sent.append("push")
         except Exception as e:
             print(f"[notif push] {e}")
