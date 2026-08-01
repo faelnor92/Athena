@@ -73,8 +73,8 @@ def debate_between_agents(agents: str, subject: str, turns: str = "2") -> str:
     """
     import server
     import litellm
-    import os
-    
+    # os est déjà importé au niveau module.
+
     if not hasattr(server, "swarm") or not server.swarm:
         return "Erreur: Le moteur d'orchestration de l'essaim n'est pas initialisé."
         

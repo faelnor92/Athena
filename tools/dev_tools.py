@@ -126,6 +126,74 @@ def run_tests() -> str:
     return run_checks(cmd)
 
 
+# Formateur par extension : (exécutable, argv sur un fichier). Le 1er présent gagne.
+_FORMATTERS = {
+    ".py":   [("ruff", ["ruff", "format"]), ("black", ["black", "-q"])],
+    ".pyi":  [("ruff", ["ruff", "format"]), ("black", ["black", "-q"])],
+    ".js":   [("prettier", ["prettier", "--write"])],
+    ".jsx":  [("prettier", ["prettier", "--write"])],
+    ".ts":   [("prettier", ["prettier", "--write"])],
+    ".tsx":  [("prettier", ["prettier", "--write"])],
+    ".json": [("prettier", ["prettier", "--write"])],
+    ".css":  [("prettier", ["prettier", "--write"])],
+    ".scss": [("prettier", ["prettier", "--write"])],
+    ".html": [("prettier", ["prettier", "--write"])],
+    ".md":   [("prettier", ["prettier", "--write"])],
+    ".go":   [("gofmt", ["gofmt", "-w"])],
+    ".rs":   [("rustfmt", ["rustfmt"])],
+}
+
+
+def format_code(path: str) -> str:
+    """Formate un fichier de code avec le formateur STANDARD de son langage (ruff/black pour
+    Python, prettier pour JS/TS/CSS/JSON/HTML/MD, gofmt pour Go, rustfmt pour Rust).
+
+    Déterministe : utilise-le APRÈS avoir édité un fichier pour un style cohérent, plutôt que
+    de reformater à la main. `path` : chemin relatif au workspace. No-op si aucun formateur
+    n'est installé (jamais bloquant)."""
+    import shutil
+    import subprocess
+    try:
+        from core import projects
+        if not projects.can_write():
+            return "Erreur : projet en LECTURE SEULE (rôle lecteur) — formatage refusé."
+    except Exception:
+        pass
+    try:
+        from core.state import get_workspace_dir
+        ws = os.path.realpath(get_workspace_dir())
+    except Exception:
+        ws = os.path.realpath(os.getcwd())
+    name = (path or "").strip().strip('"').strip("'")
+    if not name:
+        return "Erreur : chemin vide."
+    real = os.path.realpath(name if os.path.isabs(name) else os.path.join(ws, name))
+    if os.path.commonpath([real, ws]) != ws:
+        return "Erreur : accès hors du workspace refusé."
+    if not os.path.isfile(real):
+        return f"Erreur : fichier introuvable : {name}"
+    ext = os.path.splitext(real)[1].lower()
+    choices = _FORMATTERS.get(ext)
+    if not choices:
+        return f"Aucun formateur standard pour « {ext or '(sans extension)'} » — rien à faire."
+    for exe, argv in choices:
+        if not shutil.which(exe):
+            continue
+        try:
+            before = open(real, "rb").read()
+            res = subprocess.run(argv + [real], cwd=ws, capture_output=True, text=True, timeout=60)
+            if res.returncode != 0:
+                err = (res.stderr or res.stdout or "").strip()[:400]
+                return f"⚠️ {exe} a échoué sur {name} : {err}"
+            changed = open(real, "rb").read() != before
+            return (f"✅ {name} formaté avec {exe}." if changed
+                    else f"✅ {name} déjà bien formaté ({exe}).")
+        except Exception as e:  # noqa: BLE001
+            return f"⚠️ Formatage impossible ({exe}) : {e}"
+    tools_list = ", ".join(dict.fromkeys(exe for exe, _ in choices))
+    return f"Aucun formateur installé pour {ext} (essayé : {tools_list}) — étape ignorée."
+
+
 def request_code_review() -> str:
     """Fais RELIRE tes modifications récentes (revue SÉCURITÉ + qualité) → liste de points à
     corriger, ou « RAS » si rien.

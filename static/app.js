@@ -17,6 +17,10 @@ try {
     const _p = new URLSearchParams(window.location.search);
     const _inv = _p.get("invite");
     if (_inv) window._pendingInvite = _inv;
+    // Deep-link d'approbation HITL : ?approval=ID (tapé depuis une notification push mobile)
+    // → ouvre la fiche Autoriser/Refuser une fois l'app authentifiée (cf. checkApprovalDeepLink).
+    const _ap = _p.get("approval");
+    if (_ap) window._pendingApproval = _ap;
 } catch (e) { /* ignore */ }
 
 // Wrapper de fetch sécurisé avec injecteur de jeton d'autorisation Bearer
@@ -7431,6 +7435,69 @@ async function checkInterruptedWork() {
     document.body.appendChild(banner);
 }
 
+// Deep-link d'approbation HITL : l'utilisateur a tapé une notification push « Validation
+// requise » sur son téléphone (?approval=ID) → on affiche la fiche Autoriser/Refuser et on
+// résout via l'API (même endpoint que le panneau web). Rien à faire si l'id est absent,
+// déjà traité ou expiré.
+async function checkApprovalDeepLink() {
+    const aid = window._pendingApproval;
+    if (!aid) return;
+    window._pendingApproval = null;
+    // Nettoie l'URL pour qu'un rafraîchissement ne re-déclenche pas la fiche.
+    try {
+        const u = new URL(window.location.href);
+        u.searchParams.delete("approval");
+        window.history.replaceState({}, "", u.pathname + u.search + u.hash);
+    } catch (e) {}
+
+    let entry = null;
+    try {
+        const r = await apiFetch("/api/approvals");
+        if (r.ok) entry = ((await r.json()).pending || []).find(p => p.id === aid);
+    } catch (e) {}
+    if (!entry) {
+        pushNotification("Approbation", `La demande ${aid} est déjà traitée ou a expiré.`, "info");
+        return;
+    }
+
+    const banner = document.createElement("div");
+    banner.id = "approval-banner";
+    banner.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9600;"
+        + "display:flex;gap:10px;align-items:center;padding:10px 16px;border-radius:10px;"
+        + "background:rgba(20,24,40,0.97);border:1px solid rgba(0,240,255,0.5);box-shadow:0 6px 24px rgba(0,0,0,0.5);"
+        + "font-size:0.85rem;max-width:min(92vw,640px);";
+    banner.innerHTML = `<span>🔐 <strong>Validation requise</strong> — action « ${entry.tool} » `
+        + `(agent ${entry.agent || "?"}). Autoriser son exécution ?</span>`;
+
+    const decide = async (approve, btn) => {
+        btn.disabled = true;
+        btn.textContent = "⏳…";
+        try {
+            await apiFetch(`/api/approvals/${encodeURIComponent(aid)}/decision`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ approve }),
+            });
+        } catch (e) {}
+        banner.remove();
+        pushNotification("Approbation", approve
+            ? `✅ Action « ${entry.tool} » autorisée — le run reprend.`
+            : `⛔ Action « ${entry.tool} » refusée.`, approve ? "success" : "info");
+    };
+    const btnOk = document.createElement("button");
+    btnOk.className = "btn btn-primary";
+    btnOk.style.cssText = "padding:5px 12px;font-size:0.78rem;white-space:nowrap;";
+    btnOk.textContent = "✅ Autoriser";
+    btnOk.addEventListener("click", () => decide(true, btnOk));
+    const btnNo = document.createElement("button");
+    btnNo.className = "btn btn-secondary";
+    btnNo.style.cssText = "padding:5px 10px;font-size:0.78rem;";
+    btnNo.textContent = "⛔ Refuser";
+    btnNo.addEventListener("click", () => decide(false, btnNo));
+    banner.appendChild(btnOk);
+    banner.appendChild(btnNo);
+    document.body.appendChild(banner);
+}
+
 async function init() {
     await reloadSwarmConfig();
     await refreshMemory();
@@ -7443,6 +7510,7 @@ async function init() {
     initSpeech();
     resumeActiveRun();
     checkInterruptedWork();
+    checkApprovalDeepLink();
     checkOnboarding();
 }
 

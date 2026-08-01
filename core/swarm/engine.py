@@ -277,6 +277,7 @@ AVAILABLE_TOOLS = {
     "apply_patch": tools.code_edit.apply_patch,
     "run_checks": tools.dev_tools.run_checks,
     "run_tests": tools.dev_tools.run_tests,
+    "format_code": tools.dev_tools.format_code,
     "request_code_review": tools.dev_tools.request_code_review,
     "remember_project_note": tools.dev_tools.remember_project_note,
     "code_snapshot": tools.code_snapshot.code_snapshot,
@@ -291,6 +292,7 @@ AVAILABLE_TOOLS = {
     "git_list_worktrees": tools.git_tools.git_list_worktrees,
     "git_remove_worktree": tools.git_tools.git_remove_worktree,
     "prepare_pull_request": tools.git_tools.prepare_pull_request,
+    "integrate_branches": tools.git_tools.integrate_branches,
     "parallel_code_tasks": tools.parallel_code.parallel_code_tasks,
     "search_code": tools.code_nav.search_code,
     "find_definition": tools.code_nav.find_definition,
@@ -365,23 +367,43 @@ def _tool_cache_ttl() -> int:
 
 
 def _push_approval_notice(aid: str, tool: str, notice: str, channel: str) -> None:
-    """Pousse une notification ACTIONNABLE pour une approbation HITL en attente."""
-    # Canal Telegram : message direct au chat concerné (boutons inline Autoriser/Refuser).
+    """Pousse une notification ACTIONNABLE pour une approbation HITL en attente.
+
+    PWA : un push DEEP-LINK (url /?approval=<id>) ciblé sur le compte du run → l'utilisateur
+    tape la notif sur son téléphone et tombe DIRECTEMENT sur la fiche Autoriser/Refuser
+    (même app fermée, via le service worker). Telegram garde ses boutons inline."""
+    from core.notifications import notify
+    aid_url = f"/?approval={aid}"
     try:
-        if (channel or "").startswith("telegram:"):
+        from core.state import _current_username
+        _user = _current_username.get()
+    except Exception:
+        _user = None
+
+    # Canal Telegram : boutons inline dans le chat d'origine + push PWA actionnable en plus
+    # (l'utilisateur peut valider depuis le mobile hors Telegram). channel="push" → pas de
+    # doublon avec les boutons inline.
+    if (channel or "").startswith("telegram:"):
+        try:
             chat_id = channel.split(":", 1)[1]
             from core import telegram_bot
             telegram_bot.send_approval_request(chat_id, aid, tool, notice)
-            return
-    except Exception as e:
-        print(f"[Approval] notif Telegram échouée : {e}")
-    # Repli : notification générale (canaux configurés).
+        except Exception as e:
+            print(f"[Approval] notif Telegram échouée : {e}")
+        try:
+            notify(f"🔐 « {tool} » attend ta validation — ouvre pour décider.",
+                   channel="push", push_url=aid_url, user=_user)
+        except Exception as e:
+            print(f"[Approval] push PWA échoué : {e}")
+        return
+
+    # Autres canaux (web async, discord/slack/webhook/email + push) : une seule diffusion,
+    # push DEEP-LINK inclus. Le rappel /allow sert aux canaux texte (sans deep-link).
     try:
-        import tools.notify_tools as _nt
-        _nt.send_notification(
-            f"🔐 Validation requise — « {tool} ». {notice} (réponds /allow {aid} ou /deny {aid})")
-    except Exception:
-        pass
+        notify(f"🔐 Validation requise — « {tool} ». {notice} "
+               f"(réponds /allow {aid} ou /deny {aid})", push_url=aid_url, user=_user)
+    except Exception as e:
+        print(f"[Approval] notif échouée : {e}")
 
 
 def strip_emotion_tags(text: str) -> str:

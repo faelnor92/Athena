@@ -1338,6 +1338,46 @@ def _attach_usage(result: dict, prompt_tokens, completion_tokens) -> dict:
     return result
 
 
+# Directions visuelles DISTINCTES pour la génération multi-variantes (archétypes du prompt
+# design). On impose un style TRANCHÉ par variante pour que l'utilisateur ait de vrais choix,
+# pas trois nuances du même look.
+_VARIANT_DIRECTIONS = [
+    ("Corporate/SaaS", "clean light mode, structured grid, trustworthy accent (indigo/sky/"
+     "emerald), crisp cards, generous whitespace"),
+    ("Editorial/Minimal", "elegant serif/sans headings, hairline borders, mostly monochrome + "
+     "ONE accent, lots of negative space, refined typographic hierarchy"),
+    ("Tech/Futuristic", "refined DARK mode, neon/duotone glow accents, subtle grid/cyber "
+     "gradients kept tasteful, glassmorphism where it fits"),
+]
+
+
+async def generate_variants(prompt: str, history: list, n: int = 3, provider: str = "athena",
+                            api_key: str = "", model_name: str = "", design_system: str = "",
+                            context_text: str = "", images: list = None,
+                            base_code: str = "") -> list:
+    """Génère n directions de design DISTINCTES (archétypes différents), en PARALLÈLE. Renvoie
+    une liste de résultats (mêmes dicts que generate_design) enrichis d'un champ 'variant'
+    (label de la direction). L'utilisateur en choisit une ; rien n'est persisté ici."""
+    import asyncio
+    dirs = _VARIANT_DIRECTIONS[:max(1, min(int(n or 3), len(_VARIANT_DIRECTIONS)))]
+
+    async def _one(label: str, hint: str) -> dict:
+        p = (f"{prompt}\n\n[DIRECTION VISUELLE IMPOSÉE POUR CETTE VARIANTE — {label} : {hint}. "
+             "Engage-toi PLEINEMENT dans ce style, distinct des autres directions possibles.]")
+        try:
+            res = await generate_design(
+                prompt=p, history=history, provider=provider, api_key=api_key,
+                model_name=model_name, design_system=design_system, context_text=context_text,
+                images=images, base_code=base_code)
+        except Exception as e:  # une variante qui échoue ne doit pas couler les autres
+            return {"variant": label, "error": str(e)[:300]}
+        res["variant"] = label
+        return res
+
+    results = await asyncio.gather(*[_one(lbl, hint) for lbl, hint in dirs])
+    return [r for r in results if r.get("code") or r.get("error")]
+
+
 async def generate_design(prompt: str, history: list, provider: str = "athena",
                           api_key: str = "", model_name: str = "",
                           design_system: str = "", context_text: str = "", images: list = None,

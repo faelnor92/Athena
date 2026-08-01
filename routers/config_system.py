@@ -440,9 +440,14 @@ async def notify_channels() -> Dict[str, Any]:
 @router.get("/api/llm/health")
 async def llm_health_snapshot() -> Dict[str, Any]:
     """Santé des fournisseurs LLM (scheduler proactif) : disjoncteurs ouverts, cooldowns.
-    Vide = tout le monde est sain."""
+    Vide = tout le monde est sain. Inclut aussi le disjoncteur de l'endpoint d'embedding (RAG)."""
     from core import llm_health
-    return {"models": llm_health.snapshot()}
+    try:
+        from core.memory import embedding_health
+        embedding = embedding_health()
+    except Exception:
+        embedding = {}
+    return {"models": llm_health.snapshot(), "embedding": embedding}
 
 
 @router.get("/api/config/env")

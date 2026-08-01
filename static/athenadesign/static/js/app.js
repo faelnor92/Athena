@@ -109,6 +109,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const tabContents = document.querySelectorAll(".tab-content");
     const btnRunPython = document.getElementById("btn-run-python");
     const btnExportPdf = document.getElementById("btn-export-pdf");
+    const btnVisualQa = document.getElementById("btn-visual-qa");
     const btnCopy = document.getElementById("btn-copy");
     const btnDownload = document.getElementById("btn-download");
     const btnHandoff = document.getElementById("btn-handoff");
@@ -716,6 +717,131 @@ document.addEventListener("DOMContentLoaded", () => {
                 appendConsoleLine && appendConsoleLine("stderr", "[Export PDF] échec : " + e.message);
             } finally { btnExportPdf.disabled = false; }
         });
+    }
+
+    // QA VISUELLE (« Polir ») : l'IA rend le design (desktop + mobile), le critique et applique
+    // un raffinement ciblé sur les défauts visuels. Opt-in serveur (ATHENADESIGN_VISUAL_QA).
+    if (btnVisualQa) {
+        btnVisualQa.addEventListener("click", async () => {
+            if (!currentProjectId) return;
+            const label = btnVisualQa.querySelector("span");
+            const prev = label ? label.textContent : "";
+            btnVisualQa.disabled = true;
+            if (label) label.textContent = "Analyse…";
+            try {
+                const r = await fetch(`/api/athenadesign/projects/${currentProjectId}/visual-qa`, {
+                    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+                });
+                if (r.status === 503) {
+                    alert("QA visuelle désactivée côté serveur (ATHENADESIGN_VISUAL_QA).");
+                    return;
+                }
+                if (!r.ok) throw new Error("HTTP " + r.status);
+                const d = await r.json();
+                if (!d.defects || !d.defects.length) {
+                    appendConsoleLine && appendConsoleLine("stdout", "[Polir] Aucun défaut visuel détecté ✨");
+                } else if (d.improved) {
+                    appendConsoleLine && appendConsoleLine("stdout",
+                        "[Polir] Corrigé : " + d.defects.join(" · "));
+                    if (typeof selectProject === "function") await selectProject(currentProjectId);
+                }
+            } catch (e) {
+                appendConsoleLine && appendConsoleLine("stderr", "[Polir] échec : " + e.message);
+            } finally {
+                btnVisualQa.disabled = false;
+                if (label) label.textContent = prev;
+            }
+        });
+    }
+
+    // VARIANTES : génère 3 directions distinctes pour un même brief et laisse choisir.
+    const btnVariants = document.getElementById("btn-variants");
+    if (btnVariants) {
+        btnVariants.addEventListener("click", async () => {
+            if (!currentProjectId) { alert("Ouvre ou crée un projet d'abord."); return; }
+            let brief = (promptInput && promptInput.value.trim()) || "";
+            if (!brief) brief = (window.prompt("Décris le design à explorer en 3 variantes :") || "").trim();
+            if (!brief) return;
+            const lbl = btnVariants.querySelector("span");
+            const prev = lbl ? lbl.textContent : "";
+            btnVariants.disabled = true;
+            if (lbl) lbl.textContent = "Génération…";
+            try {
+                const r = await fetch(`/api/athenadesign/projects/${currentProjectId}/variants`, {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ prompt: brief, n: 3 })
+                });
+                if (!r.ok) throw new Error("HTTP " + r.status);
+                const cands = (await r.json()).candidates || [];
+                showVariantsPicker(brief, cands.filter(c => c.code));
+            } catch (e) {
+                appendConsoleLine && appendConsoleLine("stderr", "[Variantes] échec : " + e.message);
+            } finally {
+                btnVariants.disabled = false;
+                if (lbl) lbl.textContent = prev;
+            }
+        });
+    }
+
+    // Overlay de choix de variante : aperçu iframe (srcdoc) + bouton « Choisir » par direction.
+    function showVariantsPicker(brief, cands) {
+        if (!cands.length) { appendConsoleLine && appendConsoleLine("stderr", "[Variantes] aucune variante générée."); return; }
+        const back = document.createElement("div");
+        back.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,0.6);"
+            + "display:flex;align-items:center;justify-content:center;padding:24px;";
+        const box = document.createElement("div");
+        box.style.cssText = "background:var(--bg-secondary,#161a2b);border-radius:14px;padding:18px;"
+            + "max-width:min(96vw,1100px);width:100%;max-height:90vh;overflow:auto;"
+            + "box-shadow:0 20px 60px rgba(0,0,0,0.5);";
+        const grid = document.createElement("div");
+        grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:12px;";
+        const title = document.createElement("h3");
+        title.style.cssText = "margin:0;font-size:1rem;";
+        title.textContent = "Choisis une direction";
+        const sub = document.createElement("p");
+        sub.style.cssText = "margin:4px 0 0;opacity:.7;font-size:.8rem;";
+        sub.textContent = brief.slice(0, 120);  // textContent : pas d'injection HTML du brief
+        box.appendChild(title); box.appendChild(sub);
+        cands.forEach(c => {
+            const card = document.createElement("div");
+            card.style.cssText = "border:1px solid var(--border,rgba(255,255,255,.12));border-radius:10px;overflow:hidden;display:flex;flex-direction:column;";
+            const head = document.createElement("div");
+            head.style.cssText = "padding:8px 10px;font-weight:600;font-size:.82rem;";
+            head.textContent = c.variant || "Variante";
+            const frame = document.createElement("iframe");
+            frame.style.cssText = "width:100%;height:220px;border:0;background:#fff;";
+            try { frame.srcdoc = buildWebPreview(c); } catch (e) { frame.srcdoc = c.code || ""; }
+            const pick = document.createElement("button");
+            pick.className = "accent-btn";
+            pick.style.cssText = "margin:8px;padding:6px 10px;font-size:.8rem;";
+            pick.textContent = "Choisir";
+            pick.addEventListener("click", async () => {
+                pick.disabled = true; pick.textContent = "…";
+                try {
+                    const r = await fetch(`/api/athenadesign/projects/${currentProjectId}/variants/select`, {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ candidate: c, prompt: brief })
+                    });
+                    if (!r.ok) throw new Error("HTTP " + r.status);
+                    back.remove();
+                    if (typeof selectProject === "function") await selectProject(currentProjectId);
+                } catch (e) {
+                    pick.disabled = false; pick.textContent = "Choisir";
+                    appendConsoleLine && appendConsoleLine("stderr", "[Variantes] choix échoué : " + e.message);
+                }
+            });
+            card.appendChild(head); card.appendChild(frame); card.appendChild(pick);
+            grid.appendChild(card);
+        });
+        const close = document.createElement("button");
+        close.className = "secondary-btn";
+        close.style.cssText = "margin-top:14px;padding:6px 12px;font-size:.8rem;";
+        close.textContent = "Fermer";
+        close.addEventListener("click", () => back.remove());
+        box.appendChild(grid); box.appendChild(close);
+        back.appendChild(box);
+        back.addEventListener("click", (e) => { if (e.target === back) back.remove(); });
+        document.body.appendChild(back);
     }
 
     document.querySelectorAll(".starter-chip").forEach(chip => {
@@ -2122,6 +2248,7 @@ document.addEventListener("DOMContentLoaded", () => {
         btnOpenExternal.style.display = "flex";
         responsiveToolbar.style.display = "flex";
         if (btnExportPdf) btnExportPdf.style.display = "flex";
+        if (btnVisualQa) btnVisualQa.style.display = "flex";
         if (adjustToolbar) adjustToolbar.style.display = "flex";
         applyViewport(activeViewport);
         htmlPreviewFrame.removeAttribute("srcdoc");
@@ -2323,10 +2450,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 htmlPreviewFrame.srcdoc = injectConsoleBridge(buildWebPreview(ver));
             }
             if (btnExportPdf) btnExportPdf.style.display = "flex";
+            if (btnVisualQa) btnVisualQa.style.display = "flex";
             if (adjustToolbar) adjustToolbar.style.display = "flex";
             switchTab("preview");
         } else if (ver.type === "python") {
             if (btnExportPdf) btnExportPdf.style.display = "none";
+            if (btnVisualQa) btnVisualQa.style.display = "none";
             if (adjustToolbar) adjustToolbar.style.display = "none";
             htmlPreviewFrame.style.display = "none";
             previewFrameContainer.style.display = "none";

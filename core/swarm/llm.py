@@ -50,6 +50,62 @@ def model_style_preamble(model: str) -> str:
     return "\n\n[Style modèle] " + _MODEL_STYLE[fam]
 
 
+# --- Classification des erreurs LLM : ne retenter que ce qui PEUT réussir au 2e essai ------
+# Retenter une requête malformée (400), une auth invalide (401/403) ou un contexte trop long
+# échoue à l'identique → on gâche retries × (timeout + backoff) AVANT que la cascade de
+# fallback ne bascule. On échoue VITE sur ces cas ; on ne retente que le transitoire.
+_NONRETRYABLE_HINTS = (
+    "context length", "context_length", "context window", "contextwindow", "maximum context",
+    "too many tokens", "max_tokens", "string too long",
+    "invalid api key", "incorrect api key", "authentication", "unauthorized", "permission",
+    "invalid_request", "invalid request", "bad request", "unsupported", "model_not_found",
+    "does not exist", "not found",
+)
+_RETRYABLE_HINTS = (
+    "timeout", "timed out", "temporarily", "overloaded", "unavailable", "connection",
+    "reset by peer", "read timed out", "gateway", "try again", "rate limit", "429",
+    "500", "502", "503", "504", "internal server error",
+)
+
+
+def _is_context_length(err) -> bool:
+    s = f"{type(err).__name__} {err}".lower()
+    if "contextwindow" in s or "context length" in s or "context window" in s \
+            or "maximum context" in s or "too many tokens" in s:
+        return True
+    return False
+
+
+def _is_retryable(err) -> bool:
+    """Vrai si l'erreur a une CHANCE de réussir en réessayant (transitoire). Faux pour les
+    erreurs déterministes (4xx client, auth, contexte trop long) → échec immédiat + failover."""
+    code = getattr(err, "status_code", None)
+    if isinstance(code, int):
+        if code in (408, 409, 425, 429) or code >= 500:
+            return True
+        if 400 <= code < 500:
+            return False
+    s = f"{type(err).__name__} {err}".lower()
+    if any(h in s for h in _NONRETRYABLE_HINTS):
+        return False
+    if any(h in s for h in _RETRYABLE_HINTS):
+        return True
+    return True  # inconnu → on tente (prudent), la cascade de modèles reste en filet
+
+
+def _emergency_trim(messages: list, max_chars: int = None) -> list:
+    """Dernier recours sur « contexte trop long » : tronque le CONTENU des messages (surtout
+    les gros résultats d'outils) SANS retirer de message — on préserve l'appariement
+    tool_call↔réponse et les rôles. Réduit les tokens juste assez pour repasser."""
+    cap = int(max_chars if max_chars is not None else os.getenv("LLM_TRIM_MAX_CHARS", "2000") or 2000)
+    out = []
+    for m in messages:
+        if isinstance(m, dict) and isinstance(m.get("content"), str) and len(m["content"]) > cap:
+            m = {**m, "content": m["content"][:cap] + " …[tronqué — contexte trop long]"}
+        out.append(m)
+    return out
+
+
 class _CompletionMixin:
     """Appel/streaming LLM + routage, mélangés dans `Swarm`."""
 
@@ -444,10 +500,15 @@ class _CompletionMixin:
         except Exception as _e:
             print(f"[LLM] sortie structurée (LLM_EXTRA_BODY/LLM_RESPONSE_FORMAT) ignorée : {_e}")
 
-        # Garde-fou : retries avec backoff exponentiel sur erreur LLM transitoire.
+        # Garde-fou : retries avec backoff exponentiel sur erreur LLM TRANSITOIRE seulement.
+        # Erreur déterministe (400/auth/modèle inconnu) → échec IMMÉDIAT (failover plus rapide).
+        # « Contexte trop long » → une tentative de SAUVETAGE par troncature agressive.
         retries = int(os.getenv("LLM_MAX_RETRIES", "2"))
+        _trim_on_overflow = os.getenv("LLM_TRIM_ON_OVERFLOW", "true").lower() in ("true", "1", "yes")
         last_err = None
-        for attempt in range(retries + 1):
+        attempt = 0
+        trimmed = False
+        while True:
             try:
                 if stream:
                     return self._complete_streaming(dict(completion_kwargs), on_delta)
@@ -458,10 +519,21 @@ class _CompletionMixin:
                 return response
             except Exception as e:
                 last_err = e
-                if attempt < retries:
+                # 1) Contexte trop long : retenter à l'identique est vain → on tronque une fois.
+                if _is_context_length(e) and _trim_on_overflow and not trimmed:
+                    trimmed = True
+                    completion_kwargs["messages"] = _emergency_trim(completion_kwargs["messages"])
+                    print("[\033[93mLLM\033[0m] contexte trop long → troncature d'urgence puis nouvel essai.")
+                    continue
+                # 2) Transitoire (5xx/timeout/connexion/429) et budget restant → backoff + retry.
+                if attempt < retries and _is_retryable(e):
                     wait = min(2 ** attempt, 8)
                     print(f"[\033[93mLLM retry\033[0m] tentative {attempt + 1}/{retries} échouée ({e}); nouvelle tentative dans {wait}s")
                     time.sleep(wait)
+                    attempt += 1
+                    continue
+                # 3) Déterministe ou budget épuisé → on abandonne (la cascade de modèles prend le relais).
+                break
 
         # (Le failover inter-modèles vit plus haut, dans la boucle de candidats du
         # scheduler proactif — ici on a épuisé les retries du SEUL modèle demandé.)

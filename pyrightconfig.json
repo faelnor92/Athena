@@ -1,0 +1,18 @@
+{
+  "//": "Config basedpyright — job `lint` (INFORMATIF) de la CI. Le codebase est largement non typé ; on part en mode souple (radar avant durcissement), sans bloquer.",
+  "pythonVersion": "3.13",
+  "typeCheckingMode": "basic",
+  "include": [
+    "core", "routers", "tools", "voice", "skills", "scratch",
+    "server.py", "main.py"
+  ],
+  "exclude": [
+    "**/__pycache__",
+    ".venv", "venv",
+    "sandbox", "athena_projects", "athenadesign_projects", "workspace",
+    ".chroma_db", "static", "logs",
+    "tools/mcp-servers"
+  ],
+  "reportMissingImports": false,
+  "reportMissingModuleSource": false
+}

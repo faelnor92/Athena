@@ -302,3 +302,94 @@ def prepare_pull_request(title: str, branch: str = "", base: str = "", subdir: s
             f"git push -u origin {cur}\n"
             f"gh pr create --base {base} --title \"{title.strip()}\" --body-file <(cat <<'PRBODY'\n{body}\nPRBODY\n)\n"
             f"(le push n'est volontairement pas fait par Athena)")
+
+
+def _parse_branch_list(branches) -> list:
+    """Accepte un JSON liste, une liste Python, ou une chaîne séparée par virgules/espaces."""
+    import json as _json
+    if isinstance(branches, list):
+        items = branches
+    else:
+        s = (branches or "").strip()
+        try:
+            parsed = _json.loads(s)
+            items = parsed if isinstance(parsed, list) else [s]
+        except Exception:
+            items = re.split(r"[,\s]+", s)
+    out = []
+    for b in items:
+        b = str(b or "").strip()
+        if b and re.match(r"^[A-Za-z0-9._/-]+$", b) and not b.startswith("-"):
+            out.append(b)
+    return out
+
+
+def integrate_branches(branches, base: str = "") -> str:
+    """
+    INTÈGRE des branches de code (issues de parallel_code_tasks) dans la branche courante en
+    les fusionnant une par une. Une fusion en CONFLIT est ANNULÉE (git merge --abort) et
+    signalée avec les fichiers concernés — les branches propres, elles, restent fusionnées.
+    Sûr : refuse si l'arbre de travail n'est pas propre (commite d'abord).
+
+    Args:
+        branches: branches à intégrer — JSON liste, ou chaîne « feat-a, feat-b ».
+        base (str): branche cible d'accueil. Vide = branche COURANTE.
+
+    Returns:
+        str: rapport (fusionnées / en conflit + fichiers) et étapes suivantes.
+    """
+    _g = _ro_guard()
+    if _g:
+        return _g
+    err = _need_repo()
+    if err:
+        return err
+    todo = _parse_branch_list(branches)
+    if not todo:
+        return "Erreur : donne au moins une branche (ex. [\"feat-api\", \"feat-ui\"])."
+
+    # Arbre propre requis : une fusion par-dessus des modifs non commitées est dangereuse.
+    _, status, _ = _run_git(["status", "--porcelain"])
+    if (status or "").strip():
+        return ("Erreur : l'arbre de travail n'est pas propre. Committe ou remise tes "
+                "changements avant d'intégrer (git_commit).")
+
+    # Branche d'accueil.
+    if (base or "").strip():
+        rc, out, errout = _run_git(["checkout", base.strip()])
+        if rc != 0:
+            return f"Erreur : impossible de basculer sur « {base.strip()} » : {(errout or out).strip()}"
+    _, cur, _ = _run_git(["rev-parse", "--abbrev-ref", "HEAD"])
+    cur = (cur or "").strip()
+
+    merged, conflicts, missing = [], [], []
+    for b in todo:
+        if b == cur:
+            continue  # on n'intègre pas la branche d'accueil dans elle-même
+        rc, _, _ = _run_git(["rev-parse", "--verify", b])
+        if rc != 0:
+            missing.append(b)
+            continue
+        rc, out, errout = _run_git(["merge", "--no-ff", "--no-edit", b], timeout=60)
+        if rc == 0:
+            merged.append(b)
+        else:
+            # Conflit (ou autre échec) → on relève les fichiers en conflit puis on ANNULE.
+            _, uo, _ = _run_git(["diff", "--name-only", "--diff-filter=U"])
+            files = [f for f in (uo or "").splitlines() if f.strip()]
+            _run_git(["merge", "--abort"])
+            conflicts.append((b, files or [(errout or out).strip()[:200]]))
+
+    lines = [f"🔀 Intégration dans « {cur} » :"]
+    if merged:
+        lines.append("✅ Fusionnées : " + ", ".join(merged))
+    for b, files in conflicts:
+        lines.append(f"⚠️ CONFLIT sur « {b} » (fusion annulée) — fichiers : " + ", ".join(map(str, files)))
+    if missing:
+        lines.append("❓ Branches introuvables : " + ", ".join(missing))
+    if conflicts:
+        lines.append("Pour un conflit : ouvre la branche (git_diff), résous à la main, ou "
+                     "re-découpe la sous-tâche sur des fichiers distincts.")
+    if merged:
+        lines.append("Nettoyage des worktrees fusionnés : git_remove_worktree('<branche>').")
+    return "\n".join(lines)

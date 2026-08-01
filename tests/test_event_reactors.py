@@ -53,7 +53,71 @@ def test_goal_done_publie_goal_completed():
     # Un changement de statut NON terminal ne publie pas.
     goal_tools.update_goal_status(g["id"], "paused")
     assert cap == []
-    # « done » → publication avec id + titre.
+    # « done » → publication avec id + titre + user.
     out = goal_tools.update_goal_status(g["id"], "done")
     assert "ATTEINT" in out
     assert cap and cap[0]["id"] == g["id"] and cap[0]["title"] == "Livrer la v1"
+    assert "user" in cap[0]
+
+
+# --- Réacteurs PROACTIFS (côté notifications) --------------------------------
+def test_goal_completed_reactor_notifie_et_suggere_la_suite(monkeypatch):
+    from core import notifications, goals
+    sent = {}
+    monkeypatch.setenv("GOAL_COMPLETED_NOTIFY", "true")
+    monkeypatch.setattr(notifications, "notify",
+                        lambda msg, title=None, user=None, **k: sent.update(msg=msg, user=user))
+    monkeypatch.setattr(goals, "list_goals",
+                        lambda status=None, user=None: [{"id": "G2", "title": "Écrire la doc"}])
+
+    notifications.goal_completed_reactor("goal.completed",
+                                         {"id": "G1", "title": "Livrer la v1", "user": "alice"})
+    assert "Objectif atteint : Livrer la v1" in sent["msg"]
+    assert "Écrire la doc" in sent["msg"]      # suggestion du prochain objectif
+    assert sent["user"] == "alice"             # push ciblé sur le compte
+
+
+def test_goal_completed_reactor_desactivable(monkeypatch):
+    from core import notifications
+    called = {"n": 0}
+    monkeypatch.setenv("GOAL_COMPLETED_NOTIFY", "false")
+    monkeypatch.setattr(notifications, "notify", lambda *a, **k: called.update(n=called["n"] + 1))
+    notifications.goal_completed_reactor("goal.completed", {"title": "X", "user": "a"})
+    assert called["n"] == 0
+
+
+def test_habits_suggest_off_par_defaut(monkeypatch):
+    from core import notifications
+    called = {"n": 0}
+    monkeypatch.delenv("HABITS_SUGGEST", raising=False)
+    monkeypatch.setattr(notifications, "notify", lambda *a, **k: called.update(n=called["n"] + 1))
+    notifications.habits_suggest_reactor("run.completed", {"user": "a"})
+    assert called["n"] == 0
+
+
+def test_habits_suggest_opt_in_et_throttle(monkeypatch):
+    from core import notifications, habits
+    sent = []
+    monkeypatch.setenv("HABITS_SUGGEST", "true")
+    monkeypatch.setattr(habits, "enabled", lambda: True)
+    monkeypatch.setattr(habits, "mine_habits",
+                        lambda user=None: [{"days": 5, "hour": 8, "example": "donne le briefing"}])
+    monkeypatch.setattr(notifications, "notify",
+                        lambda msg, title=None, user=None, **k: sent.append(msg))
+
+    notifications.habits_suggest_reactor("run.completed", {"user": "bob"})
+    notifications.habits_suggest_reactor("run.completed", {"user": "bob"})  # même jour → throttle
+    assert len(sent) == 1, "au plus une suggestion par jour et par compte"
+    assert "Habitude repérée" in sent[0] and "briefing" in sent[0]
+
+
+def test_habits_suggest_ignore_les_motifs_faibles(monkeypatch):
+    from core import notifications, habits
+    called = {"n": 0}
+    monkeypatch.setenv("HABITS_SUGGEST", "true")
+    monkeypatch.setattr(habits, "enabled", lambda: True)
+    monkeypatch.setattr(habits, "mine_habits",
+                        lambda user=None: [{"days": 2, "hour": 8, "example": "x"}])  # < min 4 jours
+    monkeypatch.setattr(notifications, "notify", lambda *a, **k: called.update(n=called["n"] + 1))
+    notifications.habits_suggest_reactor("run.completed", {"user": "bob"})
+    assert called["n"] == 0

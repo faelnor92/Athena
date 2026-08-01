@@ -34,6 +34,34 @@ jobs:
         # lançables en local avec `pytest tests/ -m network`).
         run: pytest tests/ -m "not network"
 
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install linters
+        run: pip install ruff basedpyright
+
+      - name: Ruff — vrais bugs (BLOQUANT)
+        # Noms indéfinis, redéfinitions, erreurs de syntaxe : de vrais bugs runtime. Le
+        # codebase est propre sur ce set — toute régression FAIT ÉCHOUER la CI.
+        run: ruff check --select E9,F821,F811,F823,F406,F632,F701,F702,F706,F707 .
+
+      - name: Ruff — hygiène (INFORMATIF)
+        # Imports/variables inutilisés, f-strings sans champ… surfacés sans bloquer (config
+        # dans ruff.toml). À nettoyer progressivement puis durcir.
+        continue-on-error: true
+        run: ruff check .
+
+      - name: basedpyright — types (INFORMATIF)
+        # Vérification de types non bloquante (codebase largement non typé). Sert de radar
+        # avant de durcir. Sous-projet vendoré ha-mcp exclu.
+        continue-on-error: true
+        run: basedpyright --level warning --skipunannotated || true
+
   security-scan:
     runs-on: ubuntu-latest
     # Le job ÉCHOUE sur les alertes BLOQUANTES : CVE de dépendance AVEC correctif publié

@@ -4,6 +4,7 @@ import time
 import asyncio
 import functools
 import re
+import shlex
 import threading
 import traceback
 import uuid

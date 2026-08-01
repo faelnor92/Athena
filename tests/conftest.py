@@ -117,3 +117,11 @@ def _hermetic_test():
         os.environ.clear()
         os.environ.update(_orig_env)
         _wipe_shared_store()
+        # Éteint tout serveur LSP (basedpyright/Node) laissé chaud par un test : sinon le
+        # process continue d'analyser en arrière-plan → contention CPU qui rend flaky les
+        # tests sensibles au temps (ex. exécution parallèle d'outils).
+        try:
+            import tools.lsp_client as _lspc
+            _lspc._shutdown_all()
+        except Exception:
+            pass
