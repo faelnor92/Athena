@@ -1,7 +1,7 @@
 # Dépendances de DÉVELOPPEMENT / TESTS (hors runtime). Installées en CI et en local pour
 # lancer la suite : `pip install -r requirements-dev.txt`.
 pytest>=8.0
-pytest-asyncio>=0.23
+pytest-asyncio>=1.4.0
 # Lint + types (job `lint` de la CI). ruff : bloquant sur les vrais bugs (noms indéfinis,
 # syntaxe), informatif sur l'hygiène. basedpyright : vérif de types informative.
 ruff>=0.6
