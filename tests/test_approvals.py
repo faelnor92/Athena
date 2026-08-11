@@ -101,6 +101,63 @@ def test_auto_approve_bypass():
     print("OK: canal auto-approuvé exécute sans confirmation")
 
 
+def test_refus_async_non_redemande_dans_le_meme_run():
+    """RÉGRESSION : sur un canal ASYNC (Telegram), un refus (ou une expiration) ne doit pas
+    relancer une demande d'approbation au tour suivant — sinon le run se re-fige à chaque
+    tour le temps du timeout (« ça tourne en boucle »)."""
+    import core.channels as channels
+    from core import approval_queue
+
+    os.environ["SELF_IMPROVE"] = "false"
+    os.environ["AUTO_APPROVE_SENSITIVE"] = "false"
+    os.environ["APPROVAL_TIMEOUT"] = "0.2"          # expiration immédiate
+    demandes = {"n": 0}
+    _vraie_request = approval_queue.request
+
+    def _compter(tool, args, agent, channel):
+        demandes["n"] += 1
+        return _vraie_request(tool, args, agent, channel)
+
+    # Le modèle re-tente le MÊME outil à chaque tour (comportement observé des petits modèles).
+    def _toujours_danger(**kwargs):
+        class _F:
+            name = "danger"
+            arguments = '{"x":"a"}'
+        class _TC:
+            id = "c1"
+            function = _F()
+        class _M:
+            content = None
+            tool_calls = [_TC()]
+            def model_dump(self, exclude_none=True):
+                return {"role": "assistant", "content": None}
+        class _C:
+            message = _M()
+        class _U:
+            prompt_tokens = completion_tokens = 1
+        class _R:
+            choices = [_C()]
+            usage = _U()
+        return _R()
+
+    swarm_mod.completion = _toujours_danger
+    approval_queue.request = _compter
+    tok = channels.current_channel.set("telegram:42")
+    try:
+        s, agent = _make_swarm()
+        _next, messages, steps = s.run(agent, [{"role": "user", "content": "go"}], max_turns=4)
+    finally:
+        channels.current_channel.reset(tok)
+        approval_queue.request = _vraie_request
+        os.environ.pop("APPROVAL_TIMEOUT", None)
+
+    assert demandes["n"] == 1, f"{demandes['n']} demandes d'approbation pour le même appel"
+    tool_msgs = [m["content"] for m in messages if m.get("role") == "tool"]
+    assert not any("BOOM" in c for c in tool_msgs), "l'outil refusé a été exécuté"
+    assert any("déjà" in c and "délai dépassé" in c for c in tool_msgs), tool_msgs
+    print("OK: un refus/expiration ne relance pas la demande dans le même run")
+
+
 def test_sensitive_tools_vide_ne_desactive_pas_le_hitl():
     """SENSITIVE_TOOLS="" (ligne vide oubliée dans .env) = défaut, PAS « aucun outil
     sensible » (faille de l'audit 2026-06-22). Désactivation explicite = "none"."""
@@ -125,4 +182,5 @@ if __name__ == "__main__":
     test_outil_sensible_bloque_sans_confirmation()
     test_outil_sensible_execute_si_confirme()
     test_auto_approve_bypass()
+    test_refus_async_non_redemande_dans_le_meme_run()
     test_sensitive_tools_vide_ne_desactive_pas_le_hitl()

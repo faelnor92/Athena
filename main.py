@@ -49,8 +49,16 @@ def _handle_command(text, swarm, current_agent, messages):
             print("Usage : /search <texte>")
         else:
             import tools.memory_tools as mt
-            for res in (mt.semantic_mem.search(arg, limit=5) or ["(aucun résultat)"]):
-                print(f"  • {res}")
+            # Scores + verdict du garde de pertinence : montre CE QUE LE RAG AUTO
+            # injecterait vraiment pour cette phrase (diagnostic « pourquoi me sort-elle ça ? »).
+            res = mt.semantic_mem.search_scored(arg, limit=5, score=True)
+            if not res:
+                print("  (aucun résultat)")
+            for r in res:
+                s = "?" if r["score"] is None else f"{r['score']:.3f}"
+                verdict = {True: "injecté", False: "écarté (hors sujet)",
+                           None: "non évalué"}[r["relevant"]]
+                print(f"  • [{r['source']}] score={s} → {verdict}\n    {r['content'][:200]}")
     elif cmd == "/notify":
         from tools.notify_tools import send_notification
         chans = {"email", "discord", "slack", "telegram", "webhook"}

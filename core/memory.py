@@ -255,6 +255,37 @@ class CoreMemory:
         return prompt
 
 
+def _median(values: list) -> float:
+    s = sorted(values)
+    n = len(s)
+    if not n:
+        return 0.0
+    mid = n // 2
+    return s[mid] if n % 2 else (s[mid - 1] + s[mid]) / 2.0
+
+
+def _rows(value):
+    """Itère sur les lignes d'un résultat ChromaDB sans jamais évaluer sa VÉRITÉ :
+    selon la version, `embeddings` est une liste OU un tableau numpy (dont `or []` /
+    `if not x` lèvent « truth value of an array is ambiguous »)."""
+    if value is None:
+        return []
+    try:
+        return [v for v in value if v is not None]
+    except TypeError:
+        return []
+
+
+def _first_row(results: dict, key: str):
+    """Première (et unique) ligne de résultats pour `key`, ou [] — sans test de vérité
+    sur des tableaux numpy."""
+    rows = _rows(results.get(key)) if isinstance(results, dict) else []
+    if not len(rows):
+        return []
+    first = rows[0]
+    return list(first) if first is not None else []
+
+
 class SemanticMemory:
     """Mémoire vectorielle (ChromaDB) PAR UTILISATEUR : chaque compte a sa propre
     collection (um_<user>) → les documents d'un utilisateur ne sont pas cherchables
@@ -272,6 +303,9 @@ class SemanticMemory:
             db_path = db_path or os.getenv("CHROMA_DB_PATH", ".chroma_db")
             self.client = chromadb.PersistentClient(path=db_path, settings=settings)
         self._collections = {}  # nom -> collection
+        # Échantillon d'embeddings par collection, pour calibrer le seuil de pertinence
+        # du RAG : nom -> (count, [vecteurs]). Invalidé dès que le nb de docs change.
+        self._bg_samples = {}
 
     @staticmethod
     def collection_name(user: str = None) -> str:
@@ -423,23 +457,152 @@ class SemanticMemory:
         except Exception:
             return False
 
-    def search(self, query: str, limit: int = 3) -> list:
+    # ------------------------------------------------------------------ #
+    # PERTINENCE : un top-k n'est PAS une preuve de pertinence
+    # ------------------------------------------------------------------ #
+    # `query()` renvoie TOUJOURS les k plus proches, même si le plus proche est à des
+    # kilomètres du sujet. Injecté tel quel dans le prompt (RAG auto), ça fait ressortir
+    # de VIEUX contenus sans rapport avec la demande en cours. On ajoute donc un GARDE de
+    # pertinence, calibré SUR LA BASE elle-même (indépendant du modèle d'embedding) :
+    # un extrait n'est gardé que s'il est NETTEMENT plus proche de la requête qu'un
+    # document QUELCONQUE de la mémoire (médiane + σ·MAD sur un échantillon).
+    # Pourquoi pas un seuil absolu : le niveau de similarité dépend de l'embedder
+    # (bge-m3 « tasse » les scores vers 0,5 ; all-MiniLM non) → un 0,6 codé en dur
+    # sur-filtre chez l'un et ne filtre rien chez l'autre. Même philosophie que
+    # core/tool_router (écart-au-meilleur plutôt que seuil fixe).
+
+    @staticmethod
+    def _cosine(a, b) -> float:
+        num = na = nb = 0.0
+        for x, y in zip(a, b):
+            num += x * y
+            na += x * x
+            nb += y * y
+        if na <= 0 or nb <= 0:
+            return 0.0
+        return num / ((na ** 0.5) * (nb ** 0.5))
+
+    def _embed_query(self, coll, query: str):
+        """Vecteur de la requête calculé avec la fonction d'embedding DE LA COLLECTION
+        (donc exactement le même espace que les documents indexés). None si indisponible."""
+        ef = getattr(coll, "_embedding_function", None)
+        if ef is None:
+            return None
+        # chromadb 1.x : embed_query (côté requête, parfois préfixé différemment des
+        # documents) ; 0.5.x : simple appel de l'EF.
+        vecs = None
+        eq = getattr(ef, "embed_query", None)
+        if callable(eq):
+            try:
+                vecs = eq(input=[query])
+            except TypeError:
+                try:
+                    vecs = eq([query])
+                except Exception:
+                    vecs = None
+            except Exception:
+                vecs = None
+        if vecs is None:
+            try:
+                vecs = ef([query])
+            except TypeError:
+                try:
+                    vecs = ef(input=[query])
+                except Exception:
+                    return None
+            except Exception:
+                return None
+        try:
+            v = list(vecs[0])
+            return v if v else None
+        except Exception:
+            return None
+
+    def _relevance_floor(self, coll, qv):
+        """Seuil de similarité au-dessus duquel un extrait est vraiment « en rapport »
+        avec la requête, calibré sur un échantillon de la collection. None si on ne peut
+        pas calibrer (base trop petite, embeddings indisponibles) → aucun filtrage."""
+        try:
+            sigma = float(os.getenv("RAG_RELEVANCE_SIGMA", "3.0") or 3.0)
+        except ValueError:
+            sigma = 3.0
+        if sigma <= 0:
+            return None  # garde désactivé
+        name = getattr(coll, "name", "?")
+        try:
+            count = coll.count()
+        except Exception:
+            return None
+        cached = self._bg_samples.get(name)
+        if not cached or cached[0] != count:
+            n = max(8, int(os.getenv("RAG_RELEVANCE_SAMPLE", "64") or 64))
+            try:
+                res = coll.get(limit=n, include=["embeddings"])
+                sample = [list(v) for v in _rows(res.get("embeddings"))]
+            except Exception:
+                return None
+            self._bg_samples[name] = cached = (count, sample)
+        sample = cached[1]
+        if len(sample) < 8:
+            return None  # trop peu de documents pour calibrer quoi que ce soit
+        sims = [self._cosine(qv, v) for v in sample]
+        # Statistique ROBUSTE (médiane + MAD) et non moyenne + écart-type : l'échantillon
+        # contient aussi les documents PERTINENTS, qui feraient exploser l'écart-type et
+        # donc le seuil (au point d'élaguer… les bons extraits). La médiane/MAD ignorent
+        # jusqu'à la moitié de valeurs extrêmes → « le tout-venant » est bien mesuré.
+        med = _median(sims)
+        mad = _median([abs(s - med) for s in sims])
+        floor = med + sigma * 1.4826 * mad  # 1.4826·MAD ≈ un écart-type gaussien
+        # Filet : si la mémoire est très homogène (MAD énorme ou base mono-sujet), on ne
+        # laisse pas le seuil grimper au point de tout rejeter — au plus à mi-chemin
+        # (fraction 0,35) entre le tout-venant et la similarité maximale possible (1,0).
+        return min(floor, med + (1.0 - med) * 0.35)
+
+    def search_scored(self, query: str, limit: int = 3, relevance_gate: bool = False,
+                      score: bool = False) -> list:
+        """Comme `search`, mais renvoie [{source, content, score, relevant}] : `score` =
+        cosinus requête↔document, `relevant` = verdict du garde (None si non calculable).
+        `relevance_gate=True` élague réellement les extraits hors sujet ; `score=True` les
+        garde tous mais les annote (diagnostic « pourquoi me sort-elle ça ? »)."""
+        coll = self._coll()
+        qv = self._embed_query(coll, query) if (relevance_gate or score) else None
+        try:
+            if qv is not None:
+                results = coll.query(query_embeddings=[qv], n_results=limit,
+                                     include=["documents", "metadatas", "embeddings"])
+            else:
+                results = coll.query(query_texts=[query], n_results=limit)
+        except Exception:
+            return []
+        docs = _first_row(results, "documents") if results else []
+        if not docs:
+            return []
+        metas = _first_row(results, "metadatas") or [{}] * len(docs)
+        embs = _first_row(results, "embeddings") if qv is not None else []
+        floor = self._relevance_floor(coll, qv) if qv is not None else None
+        out = []
+        for i, doc in enumerate(docs):
+            meta = metas[i] if i < len(metas) else {}
+            sim, relevant = None, None
+            if qv is not None and i < len(embs) and embs[i] is not None:
+                sim = self._cosine(qv, list(embs[i]))
+                if floor is not None:
+                    relevant = sim > floor
+                    if relevance_gate and not relevant:
+                        continue  # hors sujet : mieux vaut RIEN qu'un vieux contenu sans rapport
+            out.append({"source": (meta or {}).get("source", "inconnu"),
+                        "content": doc, "score": sim, "relevant": relevant})
+        return out
+
+    def search(self, query: str, limit: int = 3, relevance_gate: bool = False) -> list:
         """Recherche les informations les plus proches sémantiquement.
+
+        `relevance_gate=True` : ne renvoie QUE les extraits réellement en rapport avec la
+        requête (cf. `_relevance_floor`) — indispensable pour l'injection automatique.
 
         Résiliente : renvoie [] si l'embedding/la collection échoue (endpoint down,
         disjoncteur ouvert…) plutôt que de propager — cohérent avec count()/delete()."""
-        try:
-            results = self._coll().query(
-                query_texts=[query],
-                n_results=limit
-            )
-        except Exception:
-            return []
         formatted = []
-        if results and "documents" in results and results["documents"]:
-            docs = results["documents"][0]
-            metas = results["metadatas"][0] if "metadatas" in results else [{}] * len(docs)
-            for doc, meta in zip(docs, metas):
-                src = meta.get("source", "inconnu") if meta else "inconnu"
-                formatted.append(f"[{src}]: {doc}")
+        for r in self.search_scored(query, limit=limit, relevance_gate=relevance_gate):
+            formatted.append(f"[{r['source']}]: {r['content']}")
         return formatted

@@ -509,6 +509,12 @@ class Swarm(_CompletionMixin, _LearningMixin, _AgentsMixin, _ContextMixin):
         # d'exécutions réelles d'une même signature (outil|args) et on pousse à conclure.
         _call_counts = {}     # signature -> nb d'exécutions réelles dans ce run
         _repeat_limit = int(os.getenv("SWARM_REPEAT_LIMIT", "2") or 2)  # 0 = désactivé
+        # Décisions HITL déjà rendues dans ce run : signature (outil|args) -> 'denied'|'timeout'.
+        # Le disjoncteur ci-dessus ignore volontairement les appels BLOQUÉS (ils ne s'exécutent
+        # pas) → sans ce mémo, un modèle qui re-tente l'outil après un refus relance une
+        # demande d'approbation à chaque tour (et, en async, RE-BLOQUE le run le temps du
+        # timeout → « ça tourne en boucle »). Une décision négative vaut pour tout le run.
+        _approval_memo = {}
         # Plafond DUR sur le TOTAL des tentatives de VÉRIFICATION du run (run_tests, run_checks,
         # bash/python ad hoc). Un modèle faible, surtout si le lanceur de tests est indispo (pytest
         # non installé), s'acharne à vérifier en boucle (run_tests×N, pytest, unittest, cat…) sans
@@ -1566,15 +1572,25 @@ class Swarm(_CompletionMixin, _LearningMixin, _AgentsMixin, _ContextMixin):
                 _rag_injected = True
                 last_user_msg = user_messages[-1]["content"]
                 try:
-                    rag_results = tools.memory_tools.semantic_mem.search(last_user_msg, limit=_rag_k)
+                    # `relevance_gate` : un top-k renvoie TOUJOURS quelque chose, même sans
+                    # rapport avec la demande. Sans garde, une requête générique (« fais-moi
+                    # le briefing ») ramenait le document le « moins loin » de la base — un
+                    # vieux contenu — que le modèle ressortait en croyant qu'on le lui
+                    # demandait. Mieux vaut ZÉRO extrait qu'un extrait hors sujet.
+                    rag_results = tools.memory_tools.semantic_mem.search(
+                        last_user_msg, limit=_rag_k, relevance_gate=True)
                     if rag_results:
-                        rag_context = "\n=== CONNAISSANCES PERTINENTES RETROUVÉES EN MÉMOIRE (RAG ARRIÈRE-PLAN) ===\n"
+                        rag_context = "\n=== EXTRAITS DE MÉMOIRE POSSIBLEMENT LIÉS (recherche AUTOMATIQUE) ===\n"
                         for i, res in enumerate(rag_results, 1):
                             rag_context += f"[{i}] {res}\n"
                         rag_context += (
-                            "→ Si ta réponse s'appuie sur l'une de ces connaissances, CITE sa source "
-                            "entre parenthèses à la fin de la phrase concernée, ex. « (source : "
-                            "roman.txt, partie 3) » — jamais d'affirmation tirée de la mémoire sans source.\n"
+                            "→ Ces extraits proviennent d'une recherche automatique que l'utilisateur n'a "
+                            "PAS demandée : ils peuvent être HORS SUJET. Ne t'en sers QUE s'ils servent "
+                            "la demande EN COURS ; sinon ignore-les et n'en parle pas. Ne ressors JAMAIS "
+                            "de toi-même un contenu ancien (programme, texte, plan…) que l'utilisateur ne "
+                            "redemande pas maintenant. Si tu t'appuies dessus, CITE la source entre "
+                            "parenthèses à la fin de la phrase concernée, ex. « (source : roman.txt, "
+                            "partie 3) » — jamais d'affirmation tirée de la mémoire sans source.\n"
                             "========================================================================\n")
                         # Volatile (dépend du message courant) → hors du bloc caché.
                         volatile_context += rag_context
@@ -2204,6 +2220,24 @@ class Swarm(_CompletionMixin, _LearningMixin, _AgentsMixin, _ContextMixin):
                 if blocked:
                     from core import approval_queue
                     _chan = channels.current_channel.get() or "web"
+                    # Décision négative DÉJÀ rendue pour cet appel exact : on ne re-demande pas
+                    # (sinon boucle de demandes, et blocage du run à chaque timeout).
+                    try:
+                        _appr_sig = func_name + "|" + json.dumps(args, sort_keys=True, default=str)
+                    except Exception:
+                        _appr_sig = func_name + "|?"
+                    _prev = _approval_memo.get(_appr_sig)
+                    if _prev:
+                        again = (f"⛔ Action « {func_name} » déjà "
+                                 + ("REFUSÉE" if _prev == "denied" else "non confirmée (délai dépassé)")
+                                 + " dans cette tâche : elle NE sera PAS exécutée et je ne redemande "
+                                   "pas la validation. N'appelle plus cet outil ici — explique la "
+                                   "situation à l'utilisateur ou poursuis autrement.")
+                        messages.append({"role": "tool", "tool_call_id": tool_call.id,
+                                         "name": func_name, "content": again})
+                        steps.append({"type": "tool_output", "agent": current_agent.name,
+                                      "tool": func_name, "output": again})
+                        continue
                     is_code_tool = func_name in ("write_file", "edit_file", "apply_patch")
                     if is_code_tool:
                         try:
@@ -2233,6 +2267,9 @@ class Swarm(_CompletionMixin, _LearningMixin, _AgentsMixin, _ContextMixin):
                             refus = (f"⛔ Action « {func_name} » REFUSÉE par l'utilisateur."
                                      if decision == "denied" else
                                      f"⌛ Action « {func_name} » non confirmée (délai dépassé) — NON exécutée.")
+                            refus += (" NE la redemande PAS et ne rappelle pas cet outil dans cette "
+                                      "tâche : dis-le à l'utilisateur ou propose une autre voie.")
+                            _approval_memo[_appr_sig] = decision
                             steps.append({"type": "approval_resolved", "agent": current_agent.name,
                                           "tool": func_name, "decision": decision})
                             messages.append({"role": "tool", "tool_call_id": tool_call.id, "name": func_name, "content": refus})
@@ -2283,7 +2320,9 @@ class Swarm(_CompletionMixin, _LearningMixin, _AgentsMixin, _ContextMixin):
                             results[i] = _run_tool(func, call_args)
                         else:
                             print(f"\033[91m✗ Action refusée.\033[0m\n")
-                            refus = f"⛔ Action « {func_name} » REFUSÉE par l'utilisateur."
+                            refus = (f"⛔ Action « {func_name} » REFUSÉE par l'utilisateur. NE la "
+                                     "redemande PAS dans cette tâche.")
+                            _approval_memo[_appr_sig] = "denied"
                             steps.append({"type": "approval_resolved", "agent": current_agent.name,
                                           "tool": func_name, "decision": "denied"})
                             messages.append({"role": "tool", "tool_call_id": tool_call.id, "name": func_name, "content": refus})

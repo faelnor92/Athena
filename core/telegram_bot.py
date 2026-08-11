@@ -12,6 +12,7 @@ boot du serveur si `TELEGRAM_BOT_TOKEN` est défini. Sécurité :
 Commandes : /start, /help, /approve <code>, /reset.
 """
 import os
+import queue
 import time
 import html
 import threading
@@ -25,6 +26,17 @@ _API = "https://api.telegram.org/bot{token}/{method}"
 _HISTORY: Dict[str, List[dict]] = {}     # chat_id -> messages (contexte de conversation)
 _HISTORY_MAX = 20
 _LOCK = threading.RLock()
+
+# --- Exécution HORS du thread de polling ------------------------------------
+# Un run peut se FIGER en attendant une approbation HITL (`core.approval_queue`, jusqu'à
+# APPROVAL_TIMEOUT). S'il tourne dans le thread de long-polling, celui-ci n'appelle plus
+# getUpdates → le « ✅ Autoriser » (ou /allow) n'est JAMAIS reçu → interblocage jusqu'au
+# timeout, et le modèle re-demande derrière. On confie donc chaque conversation à un
+# WORKER dédié (un par chat, messages sérialisés pour garder l'ordre et l'historique
+# cohérent) ; le thread de polling reste libre de recevoir boutons et commandes.
+_workers: Dict[str, "queue.Queue"] = {}   # chat_id -> file des messages à traiter
+_WORKER_IDLE_S = 300.0                    # un worker inactif se retire (pas de fuite de threads)
+_WORKER_QUEUE_MAX = 20
 
 _thread: Optional[threading.Thread] = None
 _running = threading.Event()
@@ -248,6 +260,14 @@ def _handle_message(msg: dict):
         _call("sendChatAction", chat_id=chat_id, action="typing")
     except Exception:
         pass
+    if not _enqueue(chat_id, text):
+        send_message(chat_id, "⏳ Trop de messages en attente pour cette conversation — "
+                              "laisse-moi finir les précédents.")
+
+
+# --- Workers par conversation -----------------------------------------------
+def _process(chat_id: str, text: str):
+    """Fait répondre l'essaim et envoie la réponse (exécuté dans le worker du chat)."""
     try:
         reply = _respond(chat_id, text)
         print(f"[Telegram] → réponse à {chat_id} ({len(reply)} car.)")
@@ -256,6 +276,47 @@ def _handle_message(msg: dict):
         import traceback
         print(f"[Telegram] erreur essaim : {e}\n{traceback.format_exc()}")
         send_message(chat_id, f"⚠️ Erreur interne : {e}")
+
+
+def _retire(chat_id: str, q: "queue.Queue") -> bool:
+    """Retire le worker s'il n'a vraiment plus rien à faire. Sous _LOCK (comme l'enfilage)
+    → aucun message ne peut se perdre entre le constat « file vide » et le retrait."""
+    with _LOCK:
+        if q.empty():
+            _workers.pop(chat_id, None)
+            return True
+    return False
+
+
+def _worker(chat_id: str, q: "queue.Queue"):
+    while True:
+        try:
+            text = q.get(timeout=_WORKER_IDLE_S)
+        except queue.Empty:
+            if _retire(chat_id, q):   # inactif trop longtemps → pas de fuite de threads
+                return
+            continue
+        try:
+            _process(chat_id, text)
+        finally:
+            q.task_done()
+        if not _running.is_set() and _retire(chat_id, q):
+            return                     # bot arrêté : on part une fois la file vidée
+
+
+def _enqueue(chat_id: str, text: str) -> bool:
+    """Confie le message au worker du chat (créé à la volée). False si la file est pleine."""
+    with _LOCK:
+        q = _workers.get(chat_id)
+        if q is None:
+            q = _workers[chat_id] = queue.Queue(maxsize=_WORKER_QUEUE_MAX)
+            threading.Thread(target=_worker, args=(chat_id, q), daemon=True,
+                             name=f"telegram-chat-{chat_id}").start()
+        try:
+            q.put_nowait(text)
+        except queue.Full:
+            return False
+    return True
 
 
 # --- Boucle de long-polling -------------------------------------------------
